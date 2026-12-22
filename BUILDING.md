@@ -70,10 +70,10 @@ siblings. Any parent directory works.
 mkdir -p ~/code && cd ~/code
 git clone https://github.com/betrusted-io/sigchat.git
 git clone https://github.com/tunnell/xous-core.git
-git -C xous-core checkout sigchat-integration
+git -C xous-core checkout sigchat-v1.0
 ```
 
-`sigchat-integration` is the kernel-side branch: upstream
+`sigchat-v1.0` is a tag on the kernel-side fork: upstream
 betrusted-io/xous-core `dev` plus the app registration in
 `apps/manifest.json` (`sigchat`), the net, dns and gam
 fixes the client needs, and the translation hook described below. Verify
@@ -198,7 +198,7 @@ XOUS_EXTRA_LOCALES = { value = "locales", relative = true }
 
 which cargo exports to every build script it runs from this workspace,
 including path dependencies. The xous-core side (`locales/build.rs` on
-`sigchat-integration`) scans each directory named in that PATH-style
+`sigchat-v1.0`) scans each directory named in that PATH-style
 variable exactly like its own tree and does nothing when it is unset.
 
 Two traps:
@@ -458,8 +458,10 @@ Three parts of that command line are not optional:
   image logs `Heap limit kept at: 12582912` at boot. An app can also
   lower a cap the kernel already granted, so read the `(file:line)`
   suffix on that line to see which process printed it.
-- `--git-describe` and `--git-rev`, because a fork checkout usually has
-  no reachable tag for `git describe` to find.
+- `--git-describe`, because without it the image signer runs
+  `git describe`, finds the tag `sigchat-v1.0` and stops: it only parses
+  versions like `v0.9.14-0-gd6be7b4`. `--git-rev` is read only for swap
+  images.
 
 `--gdb-stub` keeps the kernel GDB stub on the secondary UART and does not
 affect console key injection on Precursor.
@@ -682,7 +684,7 @@ sources, not licences. It fetches the advisory database;
 | Symptom (verbatim) | Cause | Fix |
 |---|---|---|
 | `error: rustup could not choose a version of cargo to run, because one wasn't specified explicitly, and no default is configured` | rustup has no default toolchain; xous-core has no rust-toolchain file | `rustup default <ver>` (toolchain section) |
-| `error: pathspec 'sigchat-integration' did not match any file(s) known to git` | the fork you cloned names the branch differently | check `git branch -r` and check out the branch that carries `crates/sigchat` |
+| `error: pathspec 'sigchat-v1.0' did not match any file(s) known to git` | the xous-core clone does not have the tag: it is older than the tag, or a clone of another repository | `git -C xous-core fetch https://github.com/tunnell/xous-core.git tag sigchat-v1.0`, then check it out |
 | `warn: skipping unavailable component rust-std for target riscv32imac-unknown-xous-elf` on every cargo command | a `rust-toolchain.toml` listing the rv32 target | remove the `targets` line; the sysroot comes from `install-toolkit` |
 | `Outdated toolchain installed.` then an exit from `cargo xtask` when stdin is not a terminal | `RUST_VERSION` in the sysroot differs from `rustc --version` | pin rustc to the toolkit version and run `cargo xtask install-toolkit --force --no-verify` |
 | `error[E0583]: file not found for module 'apps'` | `services/gam/src/apps.rs` not bootstrapped | apps.rs section |
@@ -721,7 +723,7 @@ rustc --version            # 1.98.1 or the version you pinned
 grep -A2 'name = "libsignal-service"' Cargo.lock
 grep -A2 'name = "presage"' Cargo.lock
 grep -A2 'name = "curve25519-dalek"' Cargo.lock
-git -C ../xous-core branch --show-current             # sigchat-integration
+git -C ../xous-core describe --tags --exact-match    # sigchat-v1.0
 grep -F '"sigchat":' ../xous-core/apps/manifest.json      # 1 hit
 grep -c 'pub const APP_NAME_SIGCHAT' ../xous-core/services/gam/src/apps.rs   # 1
 ```

@@ -165,7 +165,7 @@ happens after (envelope arrival or timeout) is outside scope.
 
 Prerequisites:
 - xous-core checkout at $XOUS_CORE_DIR (default: the sibling
-  <repo>/../xous-core), the integration branch checked out.
+  <repo>/../xous-core), the tag BUILDING.md names checked out.
 - sigchat binary built for hosted WITH `--features link-uri-uart` at
   target/release/sigchat (default $SIGCHAT_BIN_PATH): the URL log lines
   this test greps are behind that default-off feature (default
