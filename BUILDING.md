@@ -22,13 +22,13 @@ As of 23 December 2026:
   release 1.98.1.1, copied in and not downloaded.
 - Hosted mode was started by the project's tests, not by the commands
   here.
-- Four images were flashed to one Precursor through a Raspberry Pi,
+- Five images were flashed to one Precursor through a Raspberry Pi,
   with the script named under [Flashing](#flashing): one of the code
-  before this version, and three of this version's code at different
-  points, the last after its change of the TLS library. Each time the
-  device started, took the unlock PIN, kept its link and exchanged a
-  message each way. The changes after that point have not run on a
-  device.
+  before this version, and four of this version's code at different
+  points, the last with everything but later changes to documents and
+  workflow files. Each time the device started, took the unlock PIN,
+  kept its link and exchanged a message each way; the last run also
+  held a conversation of twenty messages.
 - Not tried: the Debian package list, a flash directly over USB, linking
   with this version, setting up Wi-Fi from the keyboard, and the return
   to the stock system.

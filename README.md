@@ -41,29 +41,27 @@ about 350 crates.
 ## What works
 
 Seen on a Precursor on 23 December 2026, in test runs read from the
-device's serial log with nobody at the screen. The newest image tried
-had this version's code as it stood after the change of the TLS
-library. What came later (the clock check at start, the notice when the
-phone has removed the device, the reconnect after a long loss of
-network) has not run on a device.
+device's serial log with nobody at the screen. The last run used this
+version's code; only documents and workflow files changed after it.
 
 - sigchat kept the link to an account that a build from September had
   stored. The device was not linked again.
-- A text message in a one-to-one conversation arrived and was drawn in
-  its conversation.
-- A message typed on the device reached the other account, with the
-  delivered mark, within 23 to 33 seconds of Enter. Each time the first
+- In a conversation of twenty text messages, ten each way, every one
+  arrived, in order, and was drawn in its conversation. A message to
+  the device took between 6 and 17 seconds, a message from it between
+  5 and 11 seconds to reach the other account.
+- Nine of the ten messages from the device went out twice: the first
   attempt failed and sigchat sent the message again; see
   [What does not work](#what-does-not-work).
-- The serial log held nothing of the message's text, and no account
+- At start sigchat compared the device's clock with a time server and
+  found it right.
+- The serial log held nothing of the messages' text, and no account
   identifier or phone number in full.
 
 Seen on 7 September and 11 November 2026 with builds from September,
 and not tried again since:
 
 - Linking to your account as a second device.
-- Receiving text messages mostly 8 to 20 seconds after they were sent.
-  Sending took between 11 and 97 seconds then.
 - Starting a conversation by account identifier, the long code Signal
   gives every account. Usernames can be entered too, but that has not
   been tried on the device.
@@ -73,14 +71,14 @@ By the source, messages sent to a group are shown and cannot be
 answered. "By the source" means read in the source, not seen on a
 device.
 
-Two recent additions have only unit tests behind them and have not run
-on a device. If you remove the Precursor under Linked devices on your
-phone, sigchat says after a few minutes that
+Three things have only unit tests behind them, because the test device
+gave no occasion for them. If you remove the Precursor under Linked
+devices on your phone, sigchat says after a few minutes that
 [Signal refuses it](FAQ.md#what-does-signal-refuses-this-device-mean).
-When it starts, it
-[checks the clock](FAQ.md#why-does-sigchat-ask-change-the-clock) against
-a time server, because with a clock that is far off it cannot connect to
-Signal.
+When it starts and finds the clock far off, it
+[asks before it changes it](FAQ.md#why-does-sigchat-ask-change-the-clock),
+because with such a clock it cannot connect to Signal. And after a long
+time without network it goes on trying, every two minutes.
 
 ## What does not work
 
@@ -90,9 +88,9 @@ Signal.
 - A first message from someone who has only your phone number does not
   arrive. Once you have written to that person, their messages do.
 - A message is often sent twice. On the test device the first attempt
-  of every send failed and sigchat repeated it. The copy has the same
-  time stamp, and Signal's own apps appear to discard such a copy; that
-  was not tried, and other clients may show the message twice.
+  of nearly every send failed and sigchat repeated it. The copy has the
+  same time stamp, and Signal's own apps appear to discard such a copy;
+  that was not tried, and other clients may show the message twice.
 - Disappearing messages: sigchat ignores the timer (see
   [Security](#security)).
 - Anything but text: attachments, voice notes, stickers, reactions,
