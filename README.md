@@ -10,10 +10,9 @@ device. To run it you build a Xous image yourself and flash it to the
 device.
 
 This is version 1.0.0. It is a prototype. It has had no independent
-security review, and in
-several ways it protects you less than Signal's own apps do; the
-[Security](#security) section lists them. Signal neither makes nor
-supports it.
+security review, and in several ways it protects you less than Signal's
+own apps do; the [Security](#security) section lists them. Signal
+neither makes nor supports it.
 
 ## Why it exists
 
@@ -41,8 +40,10 @@ about 350 crates.
 ## What works
 
 Seen on a Precursor on 23 December 2026, in test runs read from the
-device's serial log with nobody at the screen. The last run used this
-version's code; only documents and workflow files changed after it.
+device's serial log with nobody at the screen. The last two runs used
+this version's code, and for one of them the image was built from an
+empty home directory as [BUILDING.md](BUILDING.md) says. Only documents
+and workflow files have changed since.
 
 - sigchat kept the link to an account that a build from September had
   stored. The device was not linked again.
@@ -50,16 +51,17 @@ version's code; only documents and workflow files changed after it.
   arrived, in order, and was drawn in its conversation. A message to
   the device took between 6 and 17 seconds, a message from it between
   5 and 11 seconds to reach the other account.
-- Nine of the ten messages from the device went out twice: the first
-  attempt failed and sigchat sent the message again; see
+- Nearly every message from the device went out twice, nine of ten in
+  one run and ten of ten in the next: the first attempt failed and
+  sigchat sent the message again; see
   [What does not work](#what-does-not-work).
 - At start sigchat compared the device's clock with a time server and
   found it right.
 - The serial log held nothing of the messages' text, and no account
   identifier or phone number in full.
 
-Seen on 7 September and 11 November 2026 with builds from September,
-and not tried again since:
+Seen on 7 September and 11 November 2026 with earlier, unreleased
+builds, and not tried again since:
 
 - Linking to your account as a second device.
 - Starting a conversation by account identifier, the long code Signal
@@ -122,7 +124,7 @@ Known weaknesses:
 - Every message you send or receive is written to the PDDB and stays
   there, disappearing messages included. Apart from messages that the
   sender deletes for everyone, only a wipe removes them: "Wipe and
-  quit" in sigchat's menu, or linking again after Signal has refused the
+  quit" in the F1 menu, or linking again after Signal has refused the
   device. A wipe also removes the link from the device; remove it on
   your phone as well.
 - Whoever has the unlocked device, or the device and its unlock PIN, has

@@ -23,10 +23,10 @@ What follows is the header each file used to carry, by path.
 
 ```text
 Weekly capability-parity check: Signal-Server DeviceCapability.java vs
-the libsignal-service-rs fork rev pinned in Cargo.toml. Spec and
-rationale: ignore/research-v0.4/fork-drift.md §5, this catches the
-server-adds-a-preventDowngrade-capability class (2026-07 link 409)
-before hardware does.
+the libsignal-service-rs fork rev pinned in Cargo.toml. It catches the
+case where the server adds a capability that a linked device must
+declare (a link was refused with 409 in July 2026) before hardware
+does.
 
 NOTE: GitHub only registers `schedule` triggers from the default
 branch, this workflow does nothing on a cron until it lands on main.
@@ -50,8 +50,8 @@ supply-chain installs cargo-deny and runs the deny tier.
 SIGCHAT_TOOLCHAIN in the workflow env is the build toolchain pin;
 renode-ci.yml repeats it. cargo xtask
 install-toolkit needs a betrusted-io/rust release for that exact
-rustc; 1.98.1 has one (1.98.1.1) and is the version the rv32 build
-was checked with. Move the pin only to a version that has such a
+rustc; 1.98.1 has two (1.98.1.1 and 1.98.1.2), and the rv32 build
+was checked with both. Move the pin only to a version that has such a
 release.
 
 rustfmt has a pin of its own, a dated nightly: SIGCHAT_FMT_TOOLCHAIN
@@ -115,7 +115,8 @@ tests/hosted/scan_receive.sh
 Hosted-mode receive test. signal-cli sends a uniquely-marked
 message; sigchat's worker should pull it off the WS, decrypt, and
 emit `Event::Message` (logged as "sigchat/gam_app: inbound message,
-peer <id>").
+peer <id>"). The script looks for "inbound message from", which
+sigchat no longer writes, so it exits 1 even when the message arrives.
 
 *** PRECONDITION (hosted mode has no link persistence yet) ***
 
@@ -123,11 +124,11 @@ This script does NOT link sigchat, it assumes sigchat was just linked
 in the *previous* run of this same kernel boot, and the worker is
 still alive holding a Manager<Registered> in memory.
 
-Practical workflow until hosted-PDDB-persistence lands (TESTING_SIGNAL_CLI.md):
+Practical workflow until the hosted PDDB keeps its content over restarts:
   1. Boot hosted sigchat: cargo xtask run sigchat:.../target/release/sigchat
   2. Drive Link, scan QR with the test phone, accept on phone.
   3. While the SAME kernel is still up, run this script in another
-     terminal. It will signal-cli send → and watch the kernel's
+     terminal. It sends with signal-cli and watches the kernel's
      stdout log file for the inbound message line.
 
 Args: $1 = path to the kernel's stdout log file (e.g. the file
@@ -146,8 +147,7 @@ Exit codes:
 Shared shell helpers for hosted-mode signal-cli tests.
 Source from other tests/hosted/*.sh scripts; do not run directly.
 
-Adapted from ~/workdir/xous-signal-client/tools/test-helpers.sh.
-Trimmed to what sigchat's MVP tests actually exercise.
+Trimmed to what sigchat's tests exercise.
 ```
 
 ## tests/hosted/test_link_qr.sh
@@ -197,8 +197,8 @@ Exit codes:
 Hosted-mode send/receive integration test.
 
 Drives the full sigchat lifecycle against `signal-cli` as the test peer:
-boot → #14 PDDB-truncate guard → link → receive 5 → idle for one
-server-side reauth cycle → post-idle receive proof.
+boot, the PDDB truncate check, link, receive 5, idle for one
+server-side reauth cycle, then a receive after the idle phase.
 
 Phases run sequentially; first failure exits with a per-phase code
 so a wrapper can attribute the failure to a specific path.
@@ -212,16 +212,16 @@ TEST_SIGCHAT_NUMBER as the primary that approves the sigchat link.
 Exit codes:
   0, all phases passed
   1, generic / setup failure
-  2, #14 PDDB-truncate regression
+  2, the PDDB truncate check failed
   3, link flow failed (URL never emitted, or signal-cli addDevice
       errored, or no LinkComplete within timeout)
   4, receive failed (fewer than RECEIVE_COUNT messages surfaced)
-  5, Stage I idle path broke (indefinite 403 loop without
-      SignalAuthExpired emit)
+  5, the idle phase broke (403 answers without end and no
+      SignalAuthExpired event)
   6, post-idle receive proof failed
 
-Send-from-sigchat (Phase 4 in the design doc) is not yet implemented ,
-requires a keystroke driver for the compose UI. Documented inline.
+Sending from sigchat (phase 4) is not implemented in this test; it
+needs a driver that types into the compose line.
 ```
 
 ## tests/hosted/test_signal_cli_echo.sh
@@ -231,16 +231,17 @@ Phase 0: signal-cli bidirectional echo. Catches bad account state
 BEFORE we waste cycles on sigchat. Two directions, one marker each,
 timed.
 
-See tests/hosted/test_env.example for TEST_PEER_NUMBER (NL peer)
-and TEST_SIGCHAT_NUMBER (US primary that sigchat links to as a secondary).
+See tests/hosted/test_env.example for TEST_PEER_NUMBER (the peer; the
+script prints it as NL) and TEST_SIGCHAT_NUMBER (the primary that
+sigchat links to as a secondary; printed as US).
 Both must be registered + operational on local signal-cli; see
 `signal-cli --output=plain-text listAccounts`.
 
 Exit codes:
-  0, both directions PASS (<10 s)
-  1, only NL→US PASS
-  2, only US→NL PASS
-  3, neither direction PASS
+  0, both directions deliver within 30 s
+  1, only primary to peer delivers
+  2, only peer to primary delivers
+  3, neither direction delivers
   64, setup / prerequisite failure
 ```
 
@@ -254,8 +255,7 @@ Exit codes:
 
 ```text
 Drop privileges to $USER after capture starts; that lets us
-SIGINT later without sudo. Same pattern as the morning's
-tcpdump runs.
+SIGINT later without sudo.
 ```
 
 ## tests/precursor/build-and-bundle.sh
@@ -289,9 +289,9 @@ Prerequisites:
 
 SAFETY:
   - Kernel-only flash (-k). Recoverable via USB if it is interrupted.
-    Do not edit this script to add -l or --soc/--factory-reset
+    Do not edit this script to add -l, --soc or --factory-new
     without reading tests/precursor/README.md "Brick prevention" first.
-  - This ties up your laptop for ~25 minutes. The Pi-rig variant
+  - This ties up your laptop for about 18 minutes. The Pi-rig variant
     (flash-via-pi.sh) frees the laptop during the flash.
 
 Env vars (defaults shown):
@@ -335,9 +335,9 @@ This script:
 
 SAFETY:
   - ONLY -k (kernel-only). Kernel-only is recoverable via USB. Never
-    edit this script to add -l or --soc/--factory-reset without
+    edit this script to add -l, --soc or --factory-new without
     reading tests/precursor/README.md "Brick prevention" first.
-  - The flash takes ~25 minutes. Don't unplug the Precursor.
+  - The flash takes about 18 minutes. Don't unplug the Precursor.
   - This script NEVER kills a flash session, not on timeout, not on
     poll failure. Interrupting a mid-write flash leaves the device
     unbootable until reflashed. If a previous flash session is still
@@ -449,8 +449,6 @@ BUILDING.md shows). A xous-core clone nested inside this repository
 does not bundle: cargo in its locales crate finds this workspace's
 Cargo.toml and stops with "current package believes it's in a
 workspace when it's not". Clone it beside the repository or outside it.
-The `usage` function prints lines 2 to 69 of the script, which held
-this header before the comments were moved here; it now prints code.
 ```
 
 ## tests/renode/sigchat-ci-common.resource
@@ -478,8 +476,7 @@ Deliberately absent vs. betrusted.resc: gdb servers, socket terminals and
 analyzers (no fixed listen ports -> parallel CI jobs cannot collide;
 headless by construction, no RENODE_CI_MODE dependency for the display),
 and the persistent tools/pddb-images/renode.bin flash backing (cross-run
-state pollution, the empirically confirmed cause of the boot-gate hangs;
-see scratch-notes/renode-battery-2026-07-25.md).
+state pollution, the confirmed cause of the hangs at the boot gate).
 ```
 
 ## tests/renode/sigchat-pddb-unlock.robot
@@ -500,7 +497,7 @@ Boot reaches sigchat's own code ("sigchat: starting"), the worker
 ("sigchat: worker started") and the PDDB password prompt ("Requesting
 login password"), with no "PANIC in PID" anywhere in the console log.
 
-It replaces three sigchat robots that asserted the same lines and differed
+It replaces three earlier robots that asserted the same lines and differed
 only in what a pass was meant to prove:
  - sigchat-bulk-write-boot: a canonical build boots far enough that PDDB
    finishes service registration and reaches the password prompt, so
@@ -701,7 +698,7 @@ need; talk writes conversation.tsv there. Exit codes are at its top.
 
 A message from the device that reaches the peer twice with one timestamp
 passes with a note: the app sends again when a connection closed under a
-send, and a phone shows one. Two timestamps for one line fail, and so does
+send, and a phone should show one, which was not tried. Two timestamps for one line fail, and so does
 any double on the device.
 
 The coprocess is not called PEER, because bash would then set and unset

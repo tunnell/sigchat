@@ -110,4 +110,7 @@ All of these, on the commit that is to be released:
    send a message. Linking is done by hand; the
    [device test](precursor/README.md#the-device-test) can do the other two.
 
+Version 1.0.0 passed these without the linking of item 5: its test
+device kept the link that an earlier build had made.
+
 [RELEASING.md](../RELEASING.md) has the rest of the procedure.

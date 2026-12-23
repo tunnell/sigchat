@@ -152,7 +152,8 @@ Messages to a group are shown, but you cannot reply to them.
 | cross, "not sent" | NOT SENT | It failed, or could not be confirmed |
 
 sigchat never shows whether a message was read. Sending is slow: in
-tests of earlier builds it took up to 97 seconds. A message marked "not
+the tests of this version a message took up to 11 seconds to arrive,
+and in tests of earlier builds up to 97. A message marked "not
 sent" may still have arrived if the connection broke at the wrong
 moment, so ask before you send it twice.
 

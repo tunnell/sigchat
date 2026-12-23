@@ -62,9 +62,7 @@ bash tests/hosted/test_link_qr.sh
 It needs the network but no Signal account. It starts sigchat, picks
 "Link new account" and passes when the link address has come from
 Signal's server and reached the screen. Nothing is linked. It last passed
-on 23 December 2026, with an older xous-core than the one that BUILDING.md
-names. With the present one, `test_send_receive.sh` passed that day; its
-first part goes through the same steps and then links.
+on 23 December 2026, with the xous-core that BUILDING.md names.
 
 | Exit code | Meaning |
 |---|---|

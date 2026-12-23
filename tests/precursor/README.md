@@ -68,8 +68,8 @@ The recording ends when the Pi restarts. Start it again the same way.
 ## The device test
 
 It flashes an image, unlocks the device and exchanges messages with it.
-In this form it has run only against a program that imitates the Pi, the
-device and signal-cli, not yet on a real Precursor.
+It has run once on a real Precursor, with `--talk`, on 23 December
+2026, and all nine steps passed.
 
 You need, besides the rig:
 
@@ -120,8 +120,8 @@ hash of the image last copied to the Pi.
 | 5 | a stop: hands off the device until you have looked |
 
 sigchat sends a message again, with the same timestamp, when a connection
-closes under it. Signal's apps show it once, so the test accepts it and
-notes it in the log.
+closes under it. Signal's own apps appear to show it once, which was not
+tried, so the test accepts it and notes it in the log.
 
 `to-device` works once after each start of the device, because text left
 in the input line could otherwise be sent. If a message step fails, look

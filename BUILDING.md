@@ -14,21 +14,26 @@ for what sigchat can do and how far to trust it.
 As of 23 December 2026:
 
 - The steps from "Clone the two repositories" to "Build the device
-  image" were followed once in an empty home directory on Arch Linux, by
-  a script that takes its commands from this page. The unit tests and
-  both Renode tests passed, and the image was built. Two things were not
-  as they will be for you: the two repositories came from local copies,
-  because this version was not public yet, and the Xous library was
-  release 1.98.1.1, copied in and not downloaded.
+  image" were followed in an empty home directory on Arch Linux, by a
+  script that takes its commands from this page; the last time with the
+  Xous library downloaded as written, release 1.98.1.2. The unit tests
+  and both Renode tests passed, and the image that came out ran on a
+  Precursor, where it kept its link and held a conversation of twenty
+  messages. One thing was not as it will be for you: the two
+  repositories came from local copies, because this version was not
+  public yet.
 - Hosted mode was started by the project's tests, not by the commands
   here.
-- Five images were flashed to one Precursor through a Raspberry Pi,
-  with the script named under [Flashing](#flashing): one of the code
-  before this version, and four of this version's code at different
-  points, the last with everything but later changes to documents and
-  workflow files. Each time the device started, took the unlock PIN,
-  kept its link and exchanged a message each way; the last run also
-  held a conversation of twenty messages.
+- Seven images were flashed to one Precursor through a Raspberry Pi,
+  eight times in all, with the script named under
+  [Flashing](#flashing): two of code from before this version, and five
+  of this version's code at different points. The last is the one built
+  from an empty home directory, and has everything but later changes to
+  documents and workflow files. Each time the device started, took the
+  unlock PIN, kept its link and exchanged a message each way. The last
+  three flashes also held a conversation of twenty messages.
+- The [device test](tests/precursor/README.md#the-device-test) ran once
+  from its first step to its last on that Precursor.
 - Not tried: the Debian package list, a flash directly over USB, linking
   with this version, setting up Wi-Fi from the keyboard, and the return
   to the stock system.
@@ -59,9 +64,9 @@ Packages:
   libxkbcommon xdotool xorg-xset curl openssh usbutils`. Do not install
   the `rust` package next to rustup.
 - Debian and Ubuntu: `build-essential git pkg-config protobuf-compiler
-  python3 python3-dev python3-venv libx11-6 libxcursor1 libxkbcommon-dev xdotool
-  x11-xserver-utils curl openssh-client usbutils`, and rustup from
-  [rustup.rs](https://rustup.rs).
+  python3 python3-dev python3-venv libx11-6 libxcursor1
+  libxkbcommon-dev xdotool x11-xserver-utils curl openssh-client
+  usbutils`, and rustup from [rustup.rs](https://rustup.rs).
 
 `protobuf` provides `protoc`, without which the Signal libraries do not
 build. `xdotool` and `xset` are only for the scripts in `tests/hosted`.
@@ -108,9 +113,9 @@ cat "$(rustc --print sysroot)/lib/rustlib/riscv32imac-unknown-xous-elf/RUST_VERS
 
 The last line must print 1.98.1. On a new machine the installer first
 prints "Outdated toolchain installed."; that is normal here. The
-overrides are needed because
-`rust-toolchain.toml` asks for the current stable version. If the
-variable `RUSTUP_TOOLCHAIN` is set in your shell, it wins over them.
+overrides are needed because `rust-toolchain.toml` asks for the current
+stable version. If the variable `RUSTUP_TOOLCHAIN` is set in your shell,
+it wins over them.
 
 `--no-verify` skips a check that compares some of xous-core's own crates
 with their published copies on crates.io. It has nothing to do with the
@@ -121,10 +126,11 @@ Two warnings appear in many of the builds on this page and do no harm:
 the published source" for `utralib`.
 
 There are two releases of the library for 1.98.1. The installer takes the
-later one, 1.98.1.2, while the test builds up to now used 1.98.1.1;
-`RUST_VERSION` is the same for both. You need not do anything about this
-unless a build fails. If you then ask for help, say which release was
-installed: the installer prints the address it downloads from.
+later one, 1.98.1.2. The last image that ran on a Precursor was built
+with it, the earlier ones with 1.98.1.1; `RUST_VERSION` is the same for
+both. You need not do anything about this unless a build fails. If you
+then ask for help, say which release was installed: the installer
+prints the address it downloads from.
 
 Hosted mode needs the library too: `cargo xtask run` looks for it before
 it builds anything.
@@ -149,9 +155,9 @@ END
 Every step that builds an image writes the file again: `cargo xtask run`
 in hosted mode, and the bundling in the scripts under `tests/renode` and
 `tests/precursor`. With sigchat in the image the list has the same
-content, so you need not check it. If you build an
-image without sigchat in this clone, the list changes and sigchat stops
-compiling; write it again.
+content, so you need not check it. If you build an image without
+sigchat in this clone, the list changes and sigchat stops compiling;
+write it again.
 
 ## Build and unit tests
 
@@ -296,13 +302,12 @@ firmware, or the PDDB, the encrypted storage that holds your data.
 
 There are two ways. Both write only the image, and in both the device
 stands still, with a frozen screen, for the 18 minutes or so it takes;
-earlier versions of the script took up to 26.
-Do not interrupt it.
+earlier versions of the script took up to 26. Do not interrupt it.
 
-- Through a Raspberry Pi. This is the complete way. An earlier version
-  of its script did every flash so far. It checks the image before and
-  after copying, a lost connection does not stop the flash, and the Pi
-  records the Precursor's serial output.
+- Through a Raspberry Pi. This is the complete way, and its script did
+  every flash so far. It checks the image before and after copying, a
+  lost connection does not stop the flash, and the Pi records the
+  Precursor's serial output.
 - Directly over USB. The script is short and no run of it is on record.
   It checks neither the hash nor the size of the image, and there is no
   serial output to look at when something goes wrong.
@@ -440,10 +445,10 @@ keys.
 
 To an image you built earlier: copy it over `xous.img` under
 `xous-core/target/riscv32imac-unknown-xous-elf/release/` and flash it
-like a new one. This has been done with images from September 2026, and
+like a new one. This has been done with earlier, unreleased builds, and
 the account was still linked. It has not been tried on a device from
-this version, whose kernel is newer. In the Renode emulator an image
-from September still opened the storage and found the link after an
+this version, whose kernel is newer. In the Renode emulator such an
+earlier image still opened the storage and found the link after an
 image with this version's kernel had written to it.
 
 To the stock system: follow
