@@ -169,8 +169,9 @@ to "connected".
   connection fails, because Signal's certificate looks invalid. With a
   clock that is behind, the serial log says
   `invalid peer certificate: NotValidYet`.
-- After "receive failed 20 times; restart sigchat to retry", restart the
-  Precursor.
+- "Receive: no connection to Signal, still trying" means that sigchat
+  has been offline for some minutes. It tries again every two minutes,
+  and at once when you send something. You need not restart it.
 
 ### Why does sigchat ask "Change the clock?"
 

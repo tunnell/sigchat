@@ -460,7 +460,7 @@ of the repository, adds such a placeholder for each new text.
 | `Outdated toolchain installed`, `Version upgrade`, or `Toolchain ... not found` | The compiler and the Xous library do not match. Repeat [Pin the Rust toolchain](#pin-the-rust-toolchain). |
 | `Missing translation` | Set `XOUS_EXTRA_LOCALES` as under [Hosted mode](#hosted-mode), run `touch ~/code/xous-core/locales/build.rs` and build again. |
 | Hosted mode hangs at the start and the log stops | The path of the clones may be [too long](#clone-the-two-repositories). |
-| Hosted mode, after hours: `ThreadNotAvailable`, then "receive failed 20 times" | The emulator has run out of threads. Start it again. |
+| Hosted mode, after hours: `ThreadNotAvailable`, then "no connection to Signal, still trying" | The emulator has run out of threads. Start it again. |
 | Renode stops with an error about ICU | `export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` |
 | `lsusb` does not show the Precursor at all | It is off, or the cable carries only power. Hold the left-side button while you plug in USB, and let go after 2 seconds. |
 | `memory allocation of ... bytes failed` while linking | The image was built without `--kernel-feature big-heap`. Use `build-and-bundle.sh`. |
