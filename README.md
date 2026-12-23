@@ -1,222 +1,226 @@
 # sigchat
 
-Unofficial Signal client for [Xous](https://github.com/betrusted-io/xous-core)
-on [Precursor](https://www.crowdsupply.com/sutajio-kosagi/precursor).  The
-previous sigchat branch used for collecting thoughts is available as the
-branch called [legacy](https://github.com/betrusted-io/sigchat/tree/legacy).
+sigchat is an unofficial Signal client for the
+[Precursor](https://www.crowdsupply.com/sutajio-kosagi/precursor), an
+open-hardware handheld that runs the
+[Xous](https://github.com/betrusted-io/xous-core) operating system. It
+joins your Signal account as a linked device, as Signal Desktop does,
+and sends and receives text messages. Your phone remains the primary
+device. To run it you build a Xous image yourself and flash it to the
+device.
 
-**Prototype. Not for production use.**
+It is a prototype. It has had no independent security review, and in
+several ways it protects you less than Signal's own apps do; the
+[Security](#security) section lists them. Signal neither makes nor
+supports it.
 
-Built on the Whisperfish Rust stack
-([`presage`](https://github.com/whisperfish/presage),
-[`libsignal-service-rs`](https://github.com/whisperfish/libsignal-service-rs),
-and [`signalapp/libsignal`](https://github.com/signalapp/libsignal)) rather
-than reimplementing the Signal protocol from primitives.
+## Why it exists
 
-The driving project value is end-user verifiability: a user who buys a
-Precursor should be able to read every line of Rust that ends up on their
-device. The design therefore leans on upstream community-maintained code
-(reused as-is or with small reviewable patches) and minimizes bespoke
-Xous-specific glue.
+A Precursor is built so that its owner can inspect what it runs.
+sigchat tries to extend that to a messenger: a Signal client in which
+the part that is new is small enough for one person to read.
 
----
+It does not implement the Signal protocol. The protocol and its
+cryptography come from Signal's own
+[libsignal](https://github.com/signalapp/libsignal), reached through
+the Whisperfish project's
+[presage](https://github.com/whisperfish/presage) and
+[libsignal-service-rs](https://github.com/whisperfish/libsignal-service-rs).
 
-## Feature support
+What sigchat adds is in five crates of its own, about 14,000 lines of
+Rust, tests included. They contain three things: storage in the PDDB,
+the Precursor's encrypted storage; a network layer that works without
+tokio, the usual Rust async runtime; and the user interface.
 
-Verified working on Precursor PVT2 hardware unless noted. Each
-capability that maps to a Signal app feature is listed; the third
-column says whether the gap is fundamental (hardware can't do it)
-or a roadmap item (planned but not yet built).
+sigchat also needs changes to four other projects, listed under
+[Changed dependencies](#changed-dependencies). And the code beneath it
+is not small: with everything it depends on, the program is built from
+about 350 crates.
 
-### Messaging
+## What works
 
-| Feature | Status | Note |
-|---|---|---|
-| Link as a secondary device (QR scan) | ✅ | Boot, PDDB unlock, QR scan, decrypt ProvisionEnvelope, register, persist |
-| Receive 1:1 text messages | ✅ | Near-instant once linked. Verified on hardware (2026-05-11) receiving DMs from multiple distinct senders. |
-| Send 1:1 text messages | ✅ | Latency 1–4 min — Signal edge-server WS rotation race; transport refactor on roadmap |
-| Conversation list (Home) | ✅ | Per-thread last-message + relative timestamp + unread indicator |
-| Per-thread message view | ✅ | Optimistic-render compose; auto-mark-read on thread open |
-| Group chats (read or write) | ❌ | Roadmap. Adds ~1 MiB of state per group + UI surface |
-| Disappearing messages | ❌ | Body still displays but no timer indicator; sigchat doesn't honor the expire_timer (no auto-delete). Roadmap |
-| Typing indicators | ❌ | Roadmap. Low priority |
-| Read receipts (sending) | ❌ | Auto-mark-read on thread open updates UI state only; sigchat doesn't call any send-receipt API. Roadmap |
-| Stories | ❌ | Out of scope. Built around media |
+Seen on a Precursor on 7 September and 11 November 2026, with builds
+from September. The present code has not yet run on a device.
 
-### Media + attachments
+- Linking to your account as a second device.
+- Receiving text messages in one-to-one conversations, mostly 8 to 20
+  seconds after they were sent.
+- Sending them, which is slow: between 11 and 97 seconds from Enter
+  until sigchat confirmed that Signal's server had the message.
+- Starting a conversation by account identifier, the long code Signal
+  gives every account. Usernames can be entered too, but that has not
+  been tried on the device.
+- Accepting a first message from someone new.
 
-| Feature | Status | Note |
-|---|---|---|
-| Image / video / file attachments (send or receive) | ❌ | Out of scope. Display + storage budget too small for media-first UX |
-| Voice notes | ❌ | Hardware: no microphone codec wired through Xous |
-| Stickers | ❌ | Out of scope. Display is monochrome |
-| Emoji reactions | ❌ | Inbound reactions arrive as DataMessages with empty body and are silently dropped at process_received. No outbound UI either. Roadmap |
+By the source, messages sent to a group are shown and cannot be
+answered. "By the source" means read in the source, not seen on a
+device.
 
-### Calling
+Two recent additions have only unit tests behind them and have not run
+on a device. If you remove the Precursor under Linked devices on your
+phone, sigchat says after a few minutes that
+[Signal refuses it](FAQ.md#what-does-signal-refuses-this-device-mean).
+When it starts, it
+[checks the clock](FAQ.md#why-does-sigchat-ask-change-the-clock) against
+a time server, because with a clock that is far off it cannot connect to
+Signal.
 
-| Feature | Status | Note |
-|---|---|---|
-| Voice calls | ❌ | Hardware: no audio path on Precursor |
-| Video calls | ❌ | Hardware: no camera, no codec |
+## What does not work
 
-### Account + profile
+- History. sigchat shows only the five most recent messages, counted
+  across all conversations, and by the source starts with an empty list
+  after a restart. The messages themselves stay in the PDDB.
+- A first message from someone who has only your phone number does not
+  arrive. Once you have written to that person, their messages do.
+- Disappearing messages: sigchat ignores the timer (see
+  [Security](#security)).
+- Anything but text: attachments, voice notes, stickers, reactions,
+  stories and calls.
+- Typing indicators and read receipts, shown or sent.
+- Finding someone by phone number, because the Signal service for that
+  needs a library that does not build for the Precursor's processor.
+- Registering a new account. sigchat can only be linked to an account
+  that a phone already has, and it holds one account.
 
-| Feature | Status | Note |
-|---|---|---|
-| Display name + phone number on Profile | ✅ | Read from registration data |
-| Profile editing (name / picture / about) | ❌ | Roadmap. Read-only today |
-| Username (`@alice.42`) on Profile | ❌ | No API to read one's own Signal username in our build (RegistrationData has no username field; Profile struct has no username field). The primary phone holds that state |
-| Username lookup in "New chat" | ✅ | F1 → enter `name.42` → presage's `lookup_username` resolves to ACI; UI opens a Thread |
-| Phone-number lookup in "New chat" | ❌ | Needs CDSI which requires boring-sys (BoringSSL) — disabled in this build because it can't target rv32-xous |
-| Logout | ✅ | Settings → Logout: confirmation modal, then the worker wipes link state from the PDDB (`Cmd::Logout`) and the UI returns to the pre-link menu |
-| Multiple linked accounts | ❌ | Single-account device by design |
-| Primary registration (this device IS the primary) | ❌ | Out of scope. Secondary-device only — your phone stays primary |
+## Security
 
-### Hardware integration
+What sigchat relies on:
 
-| Feature | Status | Note |
-|---|---|---|
-| Wi-Fi (2.4 GHz only — Precursor is single-band) | ✅ | Configured via shellchat (`wlan off; wlan on; ssid scan; wlan status`); no in-app onboarding |
-| Hardware-rooted key sealing (PDDB) | ✅ | Inherited from Xous; sigchat writes registration + sessions through `presage-store-pddb` |
-| Sealed sender (Signal Protocol) | ✅ | Handled transparently by libsignal-service-rs |
-| PQXDH (post-quantum key agreement) | ✅ | libsignal default; verified working on rv32 |
+- The Signal protocol code is libsignal v0.91.0, unchanged. Signal says
+  of that library: "Use outside of Signal is unsupported." The
+  curve25519-dalek crate beneath it is a fork; see
+  [Changed dependencies](#changed-dependencies).
+- Keys and session state are kept in the PDDB, which your unlock PIN
+  opens when the device starts.
+- Connections to Signal's servers accept only two root certificates,
+  both Signal's own, and not the public certificate authorities.
 
-### Things handled by upstream code (not sigchat's own logic)
+Known weaknesses:
 
-sigchat uses the Signal Protocol implementation in
-[`signalapp/libsignal`](https://github.com/signalapp/libsignal)
-(via [`libsignal-service-rs`](https://github.com/whisperfish/libsignal-service-rs)
-and [`presage`](https://github.com/whisperfish/presage)). Cryptographic
-primitives — Double Ratchet, X3DH/PQXDH, sealed sender, prekeys,
-identity keys — are **not reimplemented** here. See
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for what sigchat adds
-on top of those libraries (mostly: Xous IPC plumbing, a
-sync-blocking-on-async transport bridge, and the GAM-rendered
-UI).
+- By the source, sigchat accepts a contact's new identity key and tells
+  you nothing. Signal's apps show that the safety number has changed.
+  sigchat cannot show or compare safety numbers at all.
+- Every message you send or receive is written to the PDDB and stays
+  there, disappearing messages included. Apart from messages that the
+  sender deletes for everyone, only a wipe removes them: "Wipe and
+  quit" in sigchat's menu, or linking again after Signal has refused the
+  device. A wipe also removes the link from the device; remove it on
+  your phone as well.
+- Whoever has the unlocked device, or the device and its unlock PIN, has
+  the account's keys and can read and send as you. The remedy is to
+  remove the device under Linked devices in Signal on your phone.
+  Messages already on the device stay readable.
+- The time server's answer in the clock check is not authenticated, so
+  whoever controls the network can choose the time it offers;
+  [FAQ.md](FAQ.md#why-does-sigchat-ask-change-the-clock) says within
+  which limits, and when sigchat asks you first.
+- sigchat writes a log to the serial port, and whoever reads it learns
+  when you write and how much; [The serial
+  log](docs/ARCHITECTURE.md#the-serial-log) says what else it holds.
+- The changes sigchat makes to other projects, listed below, have had
+  no independent review either.
+- Signal does not support unofficial clients, and a change to its
+  servers can break sigchat without notice. The Signal libraries it
+  uses date from April 2026.
 
----
+Use sigchat to experiment, not for conversations that matter.
 
-## Where to learn more
+To report a vulnerability, use "Report a vulnerability" on the Security
+tab of this repository. If that is not available, open an issue that
+says only "security contact requested". Do not put details in a public
+issue.
 
-- [`BUILDING.md`](BUILDING.md) — clone-to-running instructions
-  for both hosted-mode emulator and Precursor hardware paths
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how sigchat
-  works, written for a Rust developer with passing crypto
-  knowledge
-- [`tests/README.md`](tests/README.md) — overview of the four
-  testing approaches (unit / hosted / Renode / Precursor),
-  pros and cons, and the checks a release has to pass
-- [`tests/precursor/README.md`](tests/precursor/README.md) —
-  hardware-test workflow: build, flash, watch UART (read this
-  BEFORE running any flash command — its "Brick prevention"
-  section is non-negotiable)
+## Before you try it
 
----
+You can try sigchat without a Precursor. In hosted mode Xous and
+sigchat run as ordinary programs on Linux, with the display in a
+window. It links your real account all the same, and the account's keys
+are then [unprotected on the computer](BUILDING.md#hosted-mode). Remove
+the linked device on your phone when you are done.
 
-## Upstream patches
+To run it on the device you need a Precursor, a phone with Signal on it,
+a 2.4 GHz Wi-Fi network, and a Linux computer with about 30 GB of free
+disk. All device tests so far used one Precursor of the hardware
+revision PVT2; other revisions have not been tried. A Raspberry Pi with
+the debug board, an add-on that connects the Pi to the Precursor's debug
+connector, is the better way to flash; a USB cable alone will also do.
+Linking takes one of the five linked-device places of your account.
 
-**This tree does not build against stock betrusted-io/xous-core.**
-It needs the kernel fork below, checked out as a sibling directory
-(see [BUILDING.md](BUILDING.md)). State as of 2026-12-18:
+There is no ready-made image. You build one, and flashing it replaces
+the Precursor's system software and every app, the password manager
+included; BUILDING.md lists
+[what is replaced and what is not](BUILDING.md#what-the-image-contains-and-replaces).
+An interrupted flash of this image can be repeated, but an interrupted
+write of the loader, which starts the system, or of the gateware, the
+configuration of the main chip, can need a JTAG adapter, a tool wired to
+the chip itself; the updater for the stock system writes those two as
+well, as [If the flash fails](BUILDING.md#if-the-flash-fails) explains.
 
-- **Kernel fork**: `tunnell/xous-core`, branch `sigchat-integration`
-  = upstream `dev` as of 2026-07-25 plus 29 commits that are not
-  upstream. The ones the build depends on: the
-  `XOUS_EXTRA_LOCALES` hook in `locales/build.rs` that lets
-  `crates/sigchat` use this repository's translations, and the
-  `libs/chat` fixes the `sigchat` binary relies on. The ones the
-  client needs at run time: the DNS CNAME-chain fix and the
-  quiet-socket reaper fixes (filed once as
-  [betrusted-io/xous-core#880](https://github.com/betrusted-io/xous-core/pull/880),
-  closed unmerged). The rest are hosted-test conveniences. None has
-  an open upstream pull request. Releases freeze the branch into
-  `sigchat-vX.Y` tags on the fork.
-- **Crate forks**, pinned by rev in `Cargo.toml`, with compare URLs
-  in [docs/FORKS.md](docs/FORKS.md): keepalive tolerance + a sync
-  transport layer (`libsignal-service-rs`; the keepalive part was
-  offered upstream as
-  [whisperfish/libsignal-service-rs#431](https://github.com/whisperfish/libsignal-service-rs/pull/431)
-  and closed unmerged by its author in 2026-07); tokio removal + a
-  PNI-cipher fix (`presage`); the lizard module port from signalapp's
-  tree (`curve25519-dalek`).
+[BUILDING.md](BUILDING.md) goes from a clean machine to a linked
+device, by way of hosted mode and the Renode emulator. It also says
+what to do [before you flash](BUILDING.md#before-you-flash), a backup
+included, and [how to go back](BUILDING.md#going-back).
 
-Already upstream: the net-service error-encoding fix
-([betrusted-io/xous-core#877](https://github.com/betrusted-io/xous-core/pull/877),
-merged 2026-06-02 as `2005a801c`) and its std-side twin
-([rust-lang/rust#156414](https://github.com/rust-lang/rust/pull/156414),
-merged; the kernel-side mirror covers the gap until it reaches a
-stable toolchain). The keepalive-tolerance PR
-([whisperfish/libsignal-service-rs#431](https://github.com/whisperfish/libsignal-service-rs/pull/431))
-was closed unmerged by its author in 2026-07; its fix is a
-deliberate fork delta now, not a pending patch.
+## Changed dependencies
 
-What sigchat deliberately carries that upstream doesn't have — pins
-and compare URLs in [docs/FORKS.md](docs/FORKS.md):
+sigchat needs changed versions of four projects. For each it uses a
+fork, kept under [github.com/tunnell](https://github.com/tunnell): the
+original at a fixed commit plus a few commits, about 30 in the case of
+xous-core.
 
-- **Kernel fork** (`tunnell/xous-core`, branch `sigchat-integration` =
-  upstream `dev` + a small cherry-pick set): the `apps/manifest.json` sigchat registration, the DNS
-  CNAME-chain fix, the quiet-socket reaper fixes (filed once as
-  [#880](https://github.com/betrusted-io/xous-core/pull/880),
-  closed pending the upstream Renode-CI net refactor), and a few
-  hosted-test conveniences.
-- **Crate forks**: keepalive tolerance + a sync transport layer
-  (`libsignal-service-rs`); tokio removal + a PNI-cipher fix
-  (`presage`); the lizard module port from signalapp's tree
-  (`curve25519-dalek`).
+| Project | What is changed, and why |
+|---|---|
+| xous-core, the operating system | Network fixes, without which sigchat cannot reach Signal's servers reliably, and a fix for a crash when Wi-Fi drops. Additions to the chat screen library and to the build, without which it does not compile. |
+| presage | Runs without tokio, which does not build for Xous. |
+| libsignal-service-rs | Uses sigchat's own network code in place of reqwest and tokio, and allows for a slow connection and slow flash memory. |
+| curve25519-dalek | The Xous project's fork, plus one module copied unchanged from Signal's fork. libsignal needs it. |
 
----
+libsignal itself is not changed.
 
-## Layout
+[docs/FORKS.md](docs/FORKS.md) says what the commits in each fork
+change, links to a comparison of each fork with its original, and
+records what has been offered upstream.
 
-```
-sigchat/
-├── crates/
-│   ├── presage-store-pddb/     storage trait impls over PDDB
-│   ├── sigchat/                binary `sigchat`: the client on xous-core's libs/chat UI
-│   ├── xous-net-bridge/        sync TLS + WS pump + channel bridge
-│   ├── xous-pddb-ipc/          hand-rolled PDDB IPC client
-│   ├── xous-signal-worker/     presage::Manager on worker thread + Cmd/Event channels
+## Documentation
 
-│   ├── sigchat/                binary entry point (binary name: `sigchat`)
-├── docs/                       ARCHITECTURE.md (reader's-eye-view), FORKS.md (dependency fork pins)
-└── tests/                      hosted-mode + Renode + precursor (hardware) test harnesses
-```
+- [BUILDING.md](BUILDING.md): building, hosted mode, Renode, flashing,
+  linking.
+- [FAQ.md](FAQ.md): common questions.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how sigchat is built
+  up, and what it trusts.
+- [crates/README.md](crates/README.md): what each of the five crates
+  does.
+- [tests/README.md](tests/README.md): how sigchat is tested and what a
+  release has to pass.
 
-The patched Signal-stack forks (presage, libsignal-service-rs,
-curve25519-dalek) are consumed as rev-pinned git dependencies,
-not in-tree copies — see [docs/FORKS.md](docs/FORKS.md).
+## Contributing
 
----
+Pull requests go to `main`. [CONTRIBUTING.md](CONTRIBUTING.md) says how
+issues, pull requests and commit messages should read.
+[BUILDING.md](BUILDING.md) is the place to start; its sections up to
+"Build and unit tests" need no Precursor. Bugs and ideas go to the
+[issue tracker](https://github.com/betrusted-io/sigchat/issues).
 
-## License
+Code written with an agent is welcome if you can explain it. Text
+written by one is not, except in a collapsed block of the pull request
+description, because people have to be able to audit this client;
+[CONTRIBUTING.md](CONTRIBUTING.md#ai-assisted-work) has the rule.
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+## Licence
 
-This project is dual-licensed under the terms of the AGPL 3.0 license, as
-a derivative work; and under the terms of the Apache 2.0 license.
-`SPDX-License-Identifier: AGPL-3.0-only OR Apache-2.0`
+sigchat's own source is offered under AGPL-3.0-only or Apache-2.0, at
+your choice (`SPDX-License-Identifier: AGPL-3.0-only OR Apache-2.0`).
+The texts are in [LICENSE-AGPL](LICENSE-AGPL) and
+[LICENSE-APACHE](LICENSE-APACHE).
 
-You can choose between one of them if you use this work.
-* [AGPL-3.0](LICENSE-AGPL)
-* [Apache-2.0](LICENSE-APACHE)
+A built sigchat contains libsignal, which Signal licenses under
+AGPL-3.0, so the AGPL applies to the program as a whole. The Apache-2.0
+option is there so that parts of sigchat that do not depend on
+libsignal can be reused in other Xous projects.
 
-We have a **desire** to license sigchat under Apache-2.0 so that elements may
-be readily incorporated into other future
-[Xous](https://github.com/betrusted-io/xous-core) related projects.
-We are **required** to license any derivative works of
-[libsignal](https://github.com/signalapp/libsignal) under the AGPL-3.0 license.
+## Earlier work
 
----
-
-## Contributing — including AI-assisted contributions
-
-Contributions are welcome via pull request against `main`. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for how issues, PRs, and commit
-messages should read, and [`tests/README.md`](tests/README.md) for
-the checks a release has to pass.
-
-Code written with an agent is welcome; generated text is not, except
-in a collapsed block of the pull request description. See
-[CONTRIBUTING.md](CONTRIBUTING.md). People need to be able to audit
-this client.
+The sigchat code of 2023 and 2024 is kept on the branch
+[legacy](https://github.com/betrusted-io/sigchat/tree/legacy) of this
+repository. The releases v0.1 to v0.4 are in the
+[earlier repository](https://github.com/tunnell/xous-app-signal/releases).
