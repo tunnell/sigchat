@@ -1036,7 +1036,7 @@ fn show_help(sigchat: &SigChat) {
     );
     sigchat.notify_qr(
         "Full FAQ:\nscan to open on your phone",
-        "https://github.com/tunnell/sigchat/blob/main/FAQ.md",
+        "https://github.com/betrusted-io/sigchat/blob/main/FAQ.md",
     );
 }
 
@@ -1881,7 +1881,7 @@ fn handle_worker_event(
                      link are still stored.\n\
                      Linking over them causes\n\
                      session errors.\n\n\
-                     Run 'Wipe settings',\n\
+                     Run 'Wipe and quit',\n\
                      then Link again.",
                     None,
                 );
