@@ -1,110 +1,156 @@
-# tests/hosted — running hosted-mode tests
+# Hosted tests
 
-Hosted mode runs the full Xous kernel + services + apps as a
-single Linux process, with the GAM rendered to a minifb window
-labelled "Precursor". It boots in seconds, uses your real Wi-Fi
-via the host kernel, and talks to the real Signal server. It's
-the workhorse for UI iteration and most logic-bug fixes — see
-[`../README.md`](../README.md) for how it compares to the other
-testing approaches.
+In hosted mode Xous, its services and sigchat run as Linux programs, with
+the Precursor's screen in a window. The scripts here start it, press keys
+in that window and read the log.
+[BUILDING.md](../../BUILDING.md) explains how to build and run hosted
+mode by hand, and [tests/README.md](../README.md) what it can and cannot
+show.
 
-## Prerequisites
+## Before you run them
 
-- [`../../BUILDING.md`](../../BUILDING.md) through "Pin the Rust
-  toolchain" done (toolchain, `xous-core` cloned next to this repo)
-- `xset q` returns without error (X11 display reachable; over
-  SSH use `ssh -X`)
-- `WAYLAND_DISPLAY` empty in the shell that launches hosted Xous, so
-  minifb opens an X11 window. The drivers here search for that window
-  and inject keys through X11; under a native Wayland window they find
-  nothing and fail silently.
-- A real Signal account with `signal-cli` 0.14.7 or newer as the test
-  peer. Older releases do not work against the current server: on
-  0.14.3 every `receive` returned rc=2 with a NullPointerException out
-  of `getSender()`, and sending to a phone number failed with a 404
-  from the directory lookup.
+- Follow BUILDING.md as far as a working hosted run. In the shell for the
+  tests, export `XOUS_EXTRA_LOCALES` as it says there, and
+  `WAYLAND_DISPLAY=` with nothing after the equals sign: the scripts find
+  the window and send keys through X11.
+- `xset q` must succeed, and `xdotool` and `python3` must be installed.
+- Build sigchat with the feature that writes the link address, the text
+  inside the QR code, to the log. The tests that link read it there:
 
-## Scripts in this folder
+  ```sh
+  cargo build --release -p sigchat --features pddb-real,hosted,link-uri-uart
+  ```
 
-| File | Purpose |
+- Close any window named "Precursor". The tests refuse to start while one
+  is open, because their keys could land in it.
+
+Hosted mode keeps its storage in `tools/pddb-images/hosted.bin` in the
+xous-core checkout. If you linked a hosted sigchat by hand, that file
+holds its keys and messages, and four of the tests can overwrite or
+delete it.
+
+What they do depends on `hosted_backup.bin`, a store that you can put in
+the same folder as the starting state for the tests, for example a copy of
+a `hosted.bin` that was never linked. No script makes or changes that
+file, so if you have not made one, the last column applies to you:
+
+| Test | `hosted_backup.bin` is in the same folder | There is no backup |
+|---|---|---|
+| `test_link_qr.sh` | copies it over `hosted.bin` | uses `hosted.bin` as it is, and fails if it is linked |
+| `test_send_receive.sh`, `test_sigchat_round_trip.py`, `test_sigchat_round_trip_pcap.py` | copy it over `hosted.bin` | delete `hosted.bin` |
+| `test_signal_cli_echo.sh`, `scan_receive.sh` | leave `hosted.bin` alone | leave it alone |
+
+What was in `hosted.bin` is then gone, and nothing puts it back. The
+account itself is not harmed, but your phone still lists the lost device
+under Linked devices; remove it there. To keep the file, copy it to
+another folder first.
+
+`WIPE_PDDB=0` turns the copying and the deleting off. The tests then run
+on `hosted.bin` as it is and write to it, and they cannot link if it is
+linked already.
+
+The link address is a credential, and logs can also contain phone
+numbers. Do not post the output of these tests. Logs go to a directory
+under `/tmp`, which is deleted at the end unless `KEEP_LOGS=1` is set.
+
+## The link test
+
+```sh
+bash tests/hosted/test_link_qr.sh
+```
+
+It needs the network but no Signal account. It starts sigchat, picks
+"Link new account" and passes when the link address has come from
+Signal's server and reached the screen. Nothing is linked. It last passed
+on 23 December 2026, with an older xous-core than the one that BUILDING.md
+names.
+
+| Exit code | Meaning |
 |---|---|
-| `test_link_qr.sh` | Headless smoke test: boots hosted, drives sigchat to its link screen, gates on the provisioning URL appearing in the kernel log. The cheapest end-to-end check. |
-| `test_send_receive.sh` | Full send/receive integration test against `signal-cli`. Six phases: PDDB-truncate guard (refs #14), boot + automated link via `signal-cli addDevice`, receive 5 messages, idle for one server-side reauth cycle, post-idle receive proof. Per-phase exit codes (0 PASS, 2 #14 regression, 3 link, 4 recv, 5 idle, 6 post-idle). Needs `signal-cli` registered on **both** `TEST_PEER_NUMBER` and `TEST_SIGCHAT_NUMBER` so it can play sender AND primary-that-approves-the-link. Phase 4 (send-from-sigchat) deferred — needs a compose keystroke driver. |
-| `test_signal_cli_echo.sh` | Phase 0: signal-cli bidirectional echo. Catches bad account state BEFORE sigchat testing. NL→US + US→NL, each timed; PASS if <10 s per direction. Exit codes 0 (both), 1 (only NL→US), 2 (only US→NL), 3 (neither). Halt the rest of the pipeline if this fails. |
-| `test_sigchat_round_trip.py` | sigchat-side round-trip after Phase 0 PASS. Phase 1 auto-link via `signal-cli addDevice`, auto-dismisses the QR modal via `XSendEvent` so `gam_app` drains `Event::LinkComplete`. Round 1: peer→sigchat + sigchat reply ×2. Round 2: sigchat→peer + peer reply ×2. Each step timed; summary at exit. sigchat-side sends prompt the maintainer to type into the thread; timing anchors on `worker/send: handle_send entered`. |
-| `test_sigchat_round_trip_pcap.py` | Wraps `test_sigchat_round_trip.py` + concurrent `tcpdump` capture filtered to `.signal.org` IPs on :443. Pcap archived alongside the inner test's logs. Reports TCP-level census (SYN/FIN/RST count) at exit. Needs `PCAP=1`. |
-| `drive_link.py` | Helper used by the tests that link: scripts keystrokes into the minifb window, up to the request for a link address, and checks each step in the kernel log. |
-| `scan_receive.sh` | Boots hosted with a longer hold so you can scan the QR from your phone and verify a receive end-to-end. |
-| `test_helpers.sh` | Shared bash helpers (sourced by the other scripts). |
-| `test_env.example` | Template for `tests/hosted/test_env` (gitignored) — copy and fill in before running scripts that need a peer phone number. |
+| 0 | passed |
+| 1 | the binary or the display is missing, a "Precursor" window is already open, or sigchat did not answer the keys as expected, for example because it is already linked |
+| 2 | Xous did not start within `BOOT_TIMEOUT` seconds (180) |
+| 3 | the window was not found |
+| 4 | the link address did not reach the screen |
 
-`test_send_receive.sh` and `test_sigchat_round_trip.py` link a device to
-`TEST_SIGCHAT_NUMBER` and remove that one device when they end, if it is
-the only new one and has the app's default name, `xous`. They
-refuse to start when the account already lists other linked devices;
-`ALLOW_OTHER_LINKED_DEVICES=1` runs them anyway and leaves those devices
-linked. If a run could not remove its device it says so, and the next
-run refuses until you have looked.
+The first run also compiles Xous, so give it more time, for example
+`BOOT_TIMEOUT=600`. With `INSPECT_HOLD=900` the window stays open for 900
+seconds after the result, so that you can scan the code with a phone and
+watch the rest. That does link the account.
 
-The tests stop only the processes they started. They refuse to start
-while a window named Precursor is open, because their keys could land in
-it. If a test was killed hard, stop the hosted Xous it left behind
-yourself.
+## Tests with Signal accounts
 
-The tests start the app with `cargo xtask run` in the xous-core checkout.
-`XOUS_RUN` replaces that command, for example to put it in a sandbox. It
-gets `sigchat:<binary>` as its last argument and must pass on `DISPLAY`,
-`SIGCHAT_PDDB_TRUNCATE_TEST` and the app's output.
+These need [signal-cli](https://github.com/AsamK/signal-cli) 0.14.7 or
+newer and two Signal accounts made for testing. Older versions fail
+against the present server: with 0.14.3 every `receive` ended in an
+error. Copy `test_env.example` to `test_env`, which git ignores, and fill
+in the first two numbers. The third, `TEST_DEVICE_NUMBER`, is only for the
+[device test](../precursor/README.md#the-device-test).
 
-No packets are captured unless `PCAP=1` is set, because the capture runs
-`sudo tcpdump`.
+- `TEST_SIGCHAT_NUMBER`, the account sigchat is linked to. signal-cli has
+  to be its primary device, because the test approves the link with it.
+- `TEST_PEER_NUMBER`, the account that writes to it. signal-cli on the
+  same computer has to be registered or linked for it too.
 
-## Running the headless link smoke test
+Run the first of these before the others. It tests the accounts, not
+sigchat.
 
-```sh
-cd /path/to/sigchat
-INSPECT_HOLD=900 bash tests/hosted/test_link_qr.sh
-```
+| Script | What it does |
+|---|---|
+| `test_signal_cli_echo.sh` | Sends one message each way between the two accounts, with signal-cli only. Each has to arrive within 30 seconds. |
+| `test_send_receive.sh` | Checks that the PDDB shortens a record when it is overwritten, links sigchat, receives five messages, waits seven minutes, receives one more. It does not test sending. |
+| `test_sigchat_round_trip.py` | Links sigchat, then exchanges eight messages, four in each direction, and prints how long each took. It types sigchat's messages itself. |
+| `test_sigchat_round_trip_pcap.py` | The same, while `sudo tcpdump` records the connections to Signal. Needs `PCAP=1` and a `sudo` that does not ask for a password, and always keeps its logs. |
 
-`INSPECT_HOLD` keeps the kernel alive for that many seconds
-after the QR code appears, so you can scan it from your phone
-and observe the rest of the link flow interactively. Skip it
-(or set to a small value) if you only want to validate that sigchat
-reaches the QR-display stage.
+There is no record of a complete run of the last three in their present
+form.
 
-The script writes its kernel log to a temp directory whose path
-it prints on startup. Save that path if you need to diff
-against a known-good run.
+A failing test names the step that failed and exits with a non-zero code.
 
-## Running ad-hoc hosted with signal-cli as peer
+### Linked devices
 
-For send/receive testing you'll want a non-headless session.
-Build sigchat first:
+Three tests link sigchat: `test_send_receive.sh`,
+`test_sigchat_round_trip.py`, and `test_sigchat_round_trip_pcap.py`,
+which runs the second. Each run takes one of the five places for linked
+devices of the account in `TEST_SIGCHAT_NUMBER`, and the test frees it at
+the end. It removes a device only if that is the only new one and has the
+app's default name, `xous`. If it could not, it says so; the two round
+trip scripts can still exit with 0 then.
 
-```sh
-cd /path/to/sigchat
-cargo build --release -p sigchat --features pddb-real,hosted
-```
+All three refuse to run if that account has other linked devices, such as
+a sigchat you linked by hand, and never remove those.
+`ALLOW_OTHER_LINKED_DEVICES=1` runs the tests all the same and leaves
+those devices linked, but `hosted.bin` is still replaced as described
+[above](#before-you-run-them).
 
-Then from the **xous-core** directory, which is a sibling of this repo:
+## The other files
 
-```sh
-cd /path/to/xous-core
-cargo xtask run sigchat:../sigchat/target/release/sigchat
-```
+- `drive_link.py` is called by the tests that link. It presses the keys up
+  to the request for a link address, the default device name included, and
+  checks each step in the log. `drive_compose.py` types a message.
+- `test_helpers.sh` holds functions the shell scripts share.
+- `scan_receive.sh <kernel log>` sends one message to a sigchat you have
+  linked and left running, and waits for it in the log. It fails even
+  when the message arrives, because it looks for a log line that sigchat
+  no longer writes.
 
-Once the minifb window appears: main menu → Switch to App →
-sigchat, then F1 → Link new account. Scan the QR from your phone.
-Then send a message from your other Signal account to your linked
-phone; it should appear in sigchat's chat list within seconds.
-Send a reply to verify the outbound path.
+## Settings
 
-`signal-cli` makes a useful test peer because you can script
-sends/receives from a separate terminal:
+| Variable | Default | Meaning |
+|---|---|---|
+| `XOUS_CORE_DIR` | `../xous-core` beside this repository | the xous-core checkout |
+| `SIGCHAT_BIN_PATH` | `target/release/sigchat` | the binary to test |
+| `XOUS_RUN` | `cargo xtask run` | the command that starts Xous, for example to put it in a sandbox. It gets `sigchat:<binary>` as its last argument and must pass on `DISPLAY`, `SIGCHAT_PDDB_TRUNCATE_TEST` and the app's output. |
+| `BOOT_TIMEOUT`, `LINK_TIMEOUT` | 180, 90 | seconds to wait for the start, and for the link address and each later step of linking |
+| `WIPE_PDDB` | 1 | `0` leaves [`hosted.bin`](#before-you-run-them) as it is |
+| `KEEP_LOGS` | 0 | `1` keeps the directory with the logs |
+| `INSPECT_HOLD` | off | seconds for which `test_link_qr.sh` keeps the window open after the result |
+| `ALLOW_OTHER_LINKED_DEVICES` | 0 | `1` runs the tests that link although the account has [other linked devices](#linked-devices) |
+| `PCAP` | off | `1` lets `test_send_receive.sh` and `test_sigchat_round_trip_pcap.py` record packets with `sudo tcpdump` |
 
-```sh
-# In a side terminal — assumes signal-cli is registered to a
-# different Signal account than the one sigchat links to
-signal-cli -u +SECONDARY_NUMBER send -m "hello from side terminal" +PRIMARY_NUMBER
-signal-cli -u +SECONDARY_NUMBER receive
-```
+With `SIGCHAT_PDDB_TRUNCATE_TEST` set, sigchat only checks that a long
+record in the PDDB is shortened when a short one overwrites it, logs the
+result and ends; `test_send_receive.sh` sets it for its first step.
+
+The tests stop only the processes they started. If one was killed hard,
+stop the hosted Xous it left behind yourself.
