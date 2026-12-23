@@ -98,10 +98,13 @@ settings" radio list (account_menu_labels in crates/sigchat/main.rs),
 whose second entry is "Link new account". A radio list records the
 choice on Enter and submits from its own [ Okay ] row below the six
 entries: Down, Enter, five Downs, Enter. That opens the device-name
-TextEntry modal, which the calling script accepts under a retry loop
-anchored on `worker: Cmd::LinkDevice received`, because a blind Enter
-races the modal's render. This sequence was ported from the September
-2026 rename branch and has not been run since.
+TextEntry modal; one more Enter takes the default name and the worker
+logs `worker: Cmd::LinkDevice received`.
+
+A blind key races the modal's render, so every key is checked against
+`keyboard: injecting key` and every dialog against the focus change it
+causes. The system menu and the app list log nothing when they open;
+the two fixed sleeps are for them.
 ```
 
 ## tests/hosted/scan_receive.sh

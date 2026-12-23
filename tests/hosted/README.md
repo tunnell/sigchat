@@ -33,7 +33,7 @@ testing approaches.
 | `test_signal_cli_echo.sh` | Phase 0: signal-cli bidirectional echo. Catches bad account state BEFORE sigchat testing. NL→US + US→NL, each timed; PASS if <10 s per direction. Exit codes 0 (both), 1 (only NL→US), 2 (only US→NL), 3 (neither). Halt the rest of the pipeline if this fails. |
 | `test_sigchat_round_trip.py` | sigchat-side round-trip after Phase 0 PASS. Phase 1 auto-link via `signal-cli addDevice`, auto-dismisses the QR modal via `XSendEvent` so `gam_app` drains `Event::LinkComplete`. Round 1: peer→sigchat + sigchat reply ×2. Round 2: sigchat→peer + peer reply ×2. Each step timed; summary at exit. sigchat-side sends prompt the maintainer to type into the thread; timing anchors on `worker/send: handle_send entered`. |
 | `test_sigchat_round_trip_pcap.py` | Wraps `test_sigchat_round_trip.py` + concurrent `tcpdump` capture filtered to `.signal.org` IPs on :443. Pcap archived alongside the inner test's logs. Reports TCP-level census (SYN/FIN/RST count) at exit. Needs `PCAP=1`. |
-| `drive_link.py` | Helper used by `test_link_qr.sh` to script keystrokes into the minifb window. |
+| `drive_link.py` | Helper used by the tests that link: scripts keystrokes into the minifb window, up to the request for a link address, and checks each step in the kernel log. |
 | `scan_receive.sh` | Boots hosted with a longer hold so you can scan the QR from your phone and verify a receive end-to-end. |
 | `test_helpers.sh` | Shared bash helpers (sourced by the other scripts). |
 | `test_env.example` | Template for `tests/hosted/test_env` (gitignored) — copy and fill in before running scripts that need a peer phone number. |
