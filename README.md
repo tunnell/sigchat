@@ -9,7 +9,8 @@ and sends and receives text messages. Your phone remains the primary
 device. To run it you build a Xous image yourself and flash it to the
 device.
 
-It is a prototype. It has had no independent security review, and in
+This is version 1.0.0. It is a prototype. It has had no independent
+security review, and in
 several ways it protects you less than Signal's own apps do; the
 [Security](#security) section lists them. Signal neither makes nor
 supports it.

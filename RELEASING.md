@@ -1,7 +1,7 @@
 # Releasing sigchat
 
-For whoever makes a release. This repository has none yet; the releases
-v0.1 to v0.4 are in the
+For whoever makes a release. Version 1.0.0 is the first in this
+repository; the releases v0.1 to v0.4 are in the
 [earlier repository](https://github.com/tunnell/xous-app-signal/releases).
 
 A release is a commit of `main` together with a tag on the xous-core fork
