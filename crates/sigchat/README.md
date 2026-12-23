@@ -1,80 +1,28 @@
 # sigchat
 
-This is the skeleton of a Signal chat application.
+The program. To build and run it, follow
+[BUILDING.md](../../BUILDING.md). How it works with the other crates is in
+[docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md).
 
-The UI and local storage are provided by the xous chat library.
+| File | What it holds |
+|---|---|
+| `main.rs` | The main loop, the screens, sending and receiving as the user sees them, the wipe |
+| `lib.rs`, `api.rs` | Wrappers around the chat library and the dialogs; message numbers |
+| `store.rs`, `dialogue.rs` | The messages in memory and the conversation list made from them |
+| `msgreq.rs` | Message requests: which senders are accepted |
+| `clock.rs` | The check of the clock at start |
+| `log_filter.rs` | What reaches the serial log |
+| `convert.rs` | Conversion between stored and displayed messages; not used yet |
 
-Contributions to development of apps/sigchat and libs/chat are most welcome.
+Cargo features:
 
-## Build
+| Feature | Effect |
+|---|---|
+| `hosted` or `precursor` | The target. One of the two is needed. |
+| `pddb-real` | Stores in the PDDB. Without it, everything is in memory only. |
+| `link-uri-uart` | Prints the link address, the text inside the QR code, to the log, for automated linking. |
+| `verbose-pii` | Prints message text, names, whole identifiers and typed keys to the log; see [The serial log](../../docs/ARCHITECTURE.md#the-serial-log). |
+| `verbose-upstream-logs` | Also prints the info lines of the Signal libraries. Has no effect in hosted mode, where they are not filtered. |
 
-### Environment Setup
-
-- clone `xous-core`: `git clone https://github.com/betrusted-io/xous-core.git`
-- clone `sigchat`: `git clone https://github.com/bunnie/sigchat.git`
-
-This creates a directory structure like this:
-
-build directory
-├── xous-core
-└── sigchat
-
-### Manifest Setup
-
-For now, the app manifest has to be set in xous-core by running this command in the `xous-core` tree:
-
-`cargo xtask app-image sigchat`
-
-Note: this will fail. That is fine. This is just a matter of creating the manifest entry in the `gam`.
-TODO: modify `dummy-template` to do the same thing without failing to avoid confustion.
-
-### Out of Tree Sigchat build
-
-In the `sigchat` tree, build the binary:
-- For hosted: `cargo build --release`
-- For renode/hardware: `cargo build --release --target riscv32imac-unknown-xous-elf`
-
-Note that you will need to have a GCC compiler installed to build the `ring` stuff.
-
-When this completes, you should have the ELF executable in `target/release/sigchat` for hosted or `target/riscv32imac-unknown-xous-elf/release/sigchat` for renode/hardware
-
-### Create a Disk Image
-
-Back in the `xous-core` tree, finish linking in the binary:
-
-- For hosted: `cargo xtask run sigchat:../sigchat/release/sigchat`
-- For renode/hardware: `cargo xtask app-image sigchat:../sigchat/target/riscv32imac-unknown-xous-elf/release/sigchat`
-
-Note: for development you may want to clean a copy of the pddb each time you run the app which can be done by running
-
-`cp tools/pddb-images/hosted_backup.bin tools/pddb-images/hosted.bin`
-
-This should pull the `sigchat` ELF into the disk image, and attempt to launch it.
-
-## Prerequisites:
-
-
-## Functionality
-
-sigchat provides the following basic functionality:
-*
-
-
-## Structure
-
-The `sigchat` code is primarily concerned with the Signal specific protocols, while the Chat library handles the UI and pddb storage.
-
-The Chat library provides the UI to display a series of Signal post (Posts) in a Signal group (Dialogue) stored in the pddb. Each Dialogue is stored in the `pddb:dict` `sigchat.dialogue` under a descriptive `pddb:key` (ie ``).
-
-`sigchat` passes a menu to the Chat UI:
-* `register` to register a new Signal account with a phone number
-* `link` this device to an existing Signal account.
-
-The `sigchat` servers is set to receive:
-* `SigchatOp::Post` A memory msg containing an outbount user post
-* `SigchatOp::Event` A scalar msg containing important Chat UI events
-* `sigchat::Menu` A scalar msg containing click on a sigchat MenuItem
-* `SigchatOp::Rawkeys` A scalar msg for each keystroke
-
-
-## Troubleshooting
+The screen texts are in `locales/i18n.json` at the top of the repository
+and, for many dialogs, in `main.rs`.
