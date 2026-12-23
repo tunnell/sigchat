@@ -3,9 +3,10 @@
 For someone who has sigchat installed. The [README](README.md) says what
 it can and cannot do, and [BUILDING.md](BUILDING.md) how to install it.
 
-The answers are taken from the source. On a Precursor this version has
-so far been seen to start, keep its link, and receive and send a
-message, so what you see may differ in detail.
+The answers are taken from the source. On a Precursor, this version's
+code up to its change of the TLS library has been seen to start, keep
+its link, and receive and send a message. The rest has not run there
+yet, so what you see may differ in detail.
 
 ## Linking
 

@@ -22,11 +22,13 @@ As of 23 December 2026:
   release 1.98.1.1, copied in and not downloaded.
 - Hosted mode was started by the project's tests, not by the commands
   here.
-- Images of this version's code, as far as its change of the TLS
-  library, were flashed four times to one Precursor through a Raspberry
-  Pi, with the script named under [Flashing](#flashing). Each time the
-  device started, took the unlock PIN, kept its link and exchanged
-  messages.
+- Four images were flashed to one Precursor through a Raspberry Pi,
+  with the script named under [Flashing](#flashing): one of the code
+  before this version, and three of this version's code at different
+  points, the last after its change of the TLS library. Each time the
+  device started, took the unlock PIN, kept its link and exchanged a
+  message each way. The changes after that point have not run on a
+  device.
 - Not tried: the Debian package list, a flash directly over USB, linking
   with this version, setting up Wi-Fi from the keyboard, and the return
   to the stock system.
@@ -441,8 +443,8 @@ To an image you built earlier: copy it over `xous.img` under
 like a new one. This has been done with images from September 2026, and
 the account was still linked. It has not been tried on a device from
 this version, whose kernel is newer. In the Renode emulator an image
-from September still opened the storage and found the link after this
-version had written to it.
+from September still opened the storage and found the link after an
+image with this version's kernel had written to it.
 
 To the stock system: follow
 [Updating your device](https://github.com/betrusted-io/betrusted-wiki/wiki/Updating-Your-Device)

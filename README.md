@@ -40,14 +40,19 @@ about 350 crates.
 
 ## What works
 
-Seen on a Precursor on 23 December 2026, with the code of this version
-as far as its change of the TLS library:
+Seen on a Precursor on 23 December 2026, in test runs read from the
+device's serial log with nobody at the screen. The newest image tried
+had this version's code as it stood after the change of the TLS
+library. What came later (the clock check at start, the notice when the
+phone has removed the device, the reconnect after a long loss of
+network) has not run on a device.
 
 - sigchat kept the link to an account that a build from September had
   stored. The device was not linked again.
-- A text message in a one-to-one conversation arrived and was shown.
+- A text message in a one-to-one conversation arrived and was drawn in
+  its conversation.
 - A message typed on the device reached the other account, with the
-  delivered mark, 23 to 33 seconds after Enter. Each time the first
+  delivered mark, within 23 to 33 seconds of Enter. Each time the first
   attempt failed and sigchat sent the message again; see
   [What does not work](#what-does-not-work).
 - The serial log held nothing of the message's text, and no account

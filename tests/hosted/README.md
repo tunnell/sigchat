@@ -63,7 +63,8 @@ It needs the network but no Signal account. It starts sigchat, picks
 "Link new account" and passes when the link address has come from
 Signal's server and reached the screen. Nothing is linked. It last passed
 on 23 December 2026, with an older xous-core than the one that BUILDING.md
-names.
+names. With the present one, `test_send_receive.sh` passed that day; its
+first part goes through the same steps and then links.
 
 | Exit code | Meaning |
 |---|---|
@@ -102,8 +103,8 @@ sigchat.
 | `test_sigchat_round_trip.py` | Links sigchat, then exchanges eight messages, four in each direction, and prints how long each took. It types sigchat's messages itself. |
 | `test_sigchat_round_trip_pcap.py` | The same, while `sudo tcpdump` records the connections to Signal. Needs `PCAP=1` and a `sudo` that does not ask for a password, and always keeps its logs. |
 
-There is no record of a complete run of the last three in their present
-form.
+`test_send_receive.sh` passed on 23 December 2026. There is no record of
+a complete run of the two round trip tests in their present form.
 
 A failing test names the step that failed and exits with a non-zero code.
 
