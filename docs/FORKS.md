@@ -63,7 +63,7 @@ and `Cargo.lock` records the same commits.
 |---|---|---|---|
 | presage | [whisperfish/presage](https://github.com/whisperfish/presage) at `600c4ed` (2026-04-19) | [tunnell/presage](https://github.com/tunnell/presage), `xous-600c4ed` | `7b63a451f4089011830302538c854d6860f74ecc` |
 | libsignal-service (repository libsignal-service-rs) | [whisperfish/libsignal-service-rs](https://github.com/whisperfish/libsignal-service-rs) at `782c0d6` (2026-04-04) | [tunnell/libsignal-service-rs](https://github.com/tunnell/libsignal-service-rs), `xous-782c0d6` | `96bcdf8eb69bd25d3f9770295535222540b6f491` |
-| curve25519-dalek and its derive crate | [betrusted-io/curve25519-dalek](https://github.com/betrusted-io/curve25519-dalek) at `16e087ab9` (4.1.2) | [tunnell/curve25519-dalek](https://github.com/tunnell/curve25519-dalek), `xous-signal-4.1.3` | `0cac8fc8239e73ea740ff720c7f93b486618b77d` |
+| curve25519-dalek and its derive crate | [betrusted-io/curve25519-dalek](https://github.com/betrusted-io/curve25519-dalek) at `16e087ab9` (4.1.2) | [tunnell/curve25519-dalek](https://github.com/tunnell/curve25519-dalek), `xous-signal-4.1.3` | `1d8cf48a484db9628cf56eff0a6cd0f8d48f3b79` |
 
 To read a difference, open the comparison below or run
 `git log <base>..<pinned commit>` in a clone of the fork.
@@ -118,19 +118,25 @@ upstream and have not been offered.
 
 ### curve25519-dalek
 
-Two commits, on top of the Xous project's own fork, not on the
+Three commits, on top of the Xous project's own fork, not on the
 original crate
 ([compare](https://github.com/betrusted-io/curve25519-dalek/compare/16e087ab9...tunnell:curve25519-dalek:xous-signal-4.1.3)).
 
 - The version number goes from 4.1.2 to 4.1.3.
 - Signal's `lizard` module is added, copied byte for byte from
   signalapp/curve25519-dalek at the tag `signal-curve25519-4.1.3`.
+- The correction that made the original crate's 4.1.3 a security
+  release: scalar subtraction no longer lets the compiler make a branch
+  that depends on a secret. It touches three files: the 32 and 64 bit
+  code, which now equals the original 4.1.3, and the Xous project's
+  copy of the 32 bit code for its hardware engine.
 
-No existing arithmetic is changed. Xous and Signal each keep a fork of
-this crate, and libsignal needs the module from Signal's. A build with
-both would hold two copies of the crate and fail on duplicate point
-types, so one fork carries both sets of changes. The Precursor has a
-hardware engine for this curve; sigchat does not switch it on.
+Apart from that correction no existing arithmetic is changed. Xous and
+Signal each keep a fork of this crate, and libsignal needs the module
+from Signal's. A build with both would hold two copies of the crate and
+fail on duplicate point types, so one fork carries both sets of
+changes. The Precursor has a hardware engine for this curve; sigchat
+does not switch it on.
 
 Not offered upstream.
 
