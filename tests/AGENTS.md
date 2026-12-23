@@ -13,6 +13,8 @@ Rules that hold for every script here:
   lines or quote a redacted form.
 - On hardware the only flash command is the one flash-via-pi.sh runs.
   PDDB.REQFMT on the UART is a hard stop and is never answered.
+- After a stop (exit 5 of tests/precursor/device-test.sh) send no key,
+  flash nothing and do not remove the stop file. Report it to a person.
 - Signal test accounts only. A fresh link uses one of five device slots.
 
 What follows is the header each file used to carry, by path.
@@ -275,7 +277,7 @@ Flash a built xous.img to a Precursor PVT2 directly from this host
 (no Raspberry Pi). Use this when you don't have the Pi rig.
 
 Prerequisites:
-  - Precursor in loader window connected via USB to THIS host
+  - Precursor connected via USB to THIS host
   - lsusb shows 1209:5bf0
   - bash tests/precursor/build-and-bundle.sh has produced xous.img
   - You have permission to talk to USB device 1209:5bf0
@@ -283,7 +285,7 @@ Prerequisites:
      short-term escape hatch)
 
 SAFETY:
-  - Kernel-only flash (-k). Recoverable via USB if anything goes wrong.
+  - Kernel-only flash (-k). Recoverable via USB if it is interrupted.
     Do not edit this script to add -l or --soc/--factory-reset
     without reading tests/precursor/README.md "Brick prevention" first.
   - This ties up your laptop for ~25 minutes. The Pi-rig variant
@@ -311,9 +313,10 @@ it under nohup with stdin on /dev/null is safe.)
 Prerequisites:
   - PI_HOST set (e.g., pi@10.0.0.42)
   - usb_update.py already copied to $PI_FLASH_DIR on the Pi (see
-    tests/precursor/README.md "One-time Pi rig setup")
+    BUILDING.md, "Through a Raspberry Pi")
   - screen installed on the Pi (apt-get install screen)
-  - Precursor in the loader window: lsusb on the Pi shows 1209:5bf0
+  - Precursor on the Pi's USB: lsusb there shows 1209:5bf0. A running
+    device has that id; no loader window is needed
   - bash tests/precursor/build-and-bundle.sh has produced xous.img
 
 This script:
@@ -539,8 +542,10 @@ the advisory database, so it needs the network. With
 SIGCHAT_DENY_OFFLINE set (to anything) it passes `--offline` and uses
 the cached database, which must already exist. When `cargo deny` does
 not run at all it prints one SKIP line and does not fail. Not covered
-yet: the hosted link test, the Renode robots, hosted send and receive,
-hardware beyond the preflight.
+yet: the hosted link test, the Renode robots, hosted send and receive.
+hw-device runs tests/precursor/device-test.sh with the options in
+SIGCHAT_DEVICE_ARGS. When that ends with a stop, run.sh ends at once with
+5 and runs no further tier; any other failure counts as 1.
 ```
 
 ## tests/precursor/preflight.sh
@@ -559,4 +564,162 @@ key echoes. If the Pi does not answer the script fails and does not
 look for it. A stop file is cleared by a person, never by a script.
 Environment: PI_HOST (required), PI_UART_LOG, PI_FLASH_DIR, PI_CI_DIR,
 EXPECT_IMG_SHA, UART_WINDOW.
+```
+
+## tests/precursor/device-test.sh
+
+```text
+The device test: preflight, sync, flash, boot, unlock, link, to-device,
+from-device and, with --talk, talk. README.md there describes the steps,
+the exit codes and what a person does after a stop. Here is why it is
+built as it is. The device holds a link to a Signal account that cannot
+be restored if the storage is formatted, and Enter confirms the format.
+
+Rules that no change may weaken:
+  - The PIN is typed once, and only at an open prompt of the boot under
+    test. A wrong PIN is a stop, not a second try.
+  - Every key waits for its echo. A missing echo ends the step; nothing
+    is sent twice, and no Enter follows.
+  - A line in stop-patterns.txt ends everything. It wins over the line
+    that was waited for, also when it came later in the same read.
+  - Every look is as old as the last write of the log, so the test tells
+    screen to write it every second.
+  - A log that cannot be read is never taken for "nothing found". Before
+    the flash or the PIN it is a failure, after that a stop.
+  - Nothing here ends a flash session. At T_FLASH, or at Ctrl-C, only the
+    script on this side ends, and the outcome is "not known": a stop.
+  - No way back is taken by the script. A person flashes the old image.
+
+Where the steps look:
+  - A new boot is the first "Signature check passed" after the mark taken
+    before the flash, then "Built on" with the build time found in the
+    image. Stop patterns count from that boot. Before the flash halts it,
+    the old image may still write, and a half written kernel prints
+    "Signature check passed" again and again.
+  - The middle lines of the boot come in no fixed order.
+  - The image must hold exactly one build time in the form
+    "Tue, 22 Dec 2026 10:00:00 +0100", or the test refuses it.
+  - sync types only when sigchat is known to be behind Shellchat: the last
+    ChatOp::GamChangeFocus has no "Event Focus" after it. Otherwise "pddb
+    sync" could go to a conversation.
+  - to-device opens the newest conversation, which is the peer's because
+    it has just written. If somebody else wrote in between, the message is
+    not in the conversation that opens, and nothing is typed.
+  - A clock question of sigchat ends the test: the key that answers it
+    would also confirm a format.
+
+flash-via-pi.sh ends with 1 for a refusal, a lost connection and a failed
+flash alike, so its output decides: without "Launching detached" nothing
+was flashed (exit 1); "Flash FAILED" and everything else after it is a
+stop.
+
+A stop writes $PI_CI_DIR/stop-device-test on the Pi. preflight.sh and
+inject.sh refuse while a file stop* is there. flash-via-pi.sh does not
+look at it, so that a person can go back to an older image.
+
+The flock on the script itself keeps two tests on one computer apart. It
+does not see a test started from another clone or computer.
+
+Time limits in seconds, from the environment:
+  T_LOG_GROWS=120  T_SYNC_FOCUS=3  T_SYNC=60  T_FLASH=3000  T_BOOT=180
+  T_UNLOCK=420  T_LINK=300  T_ECHO=15
+  PROMPT_TIMEOUT=180  FOCUS_DELAY=5  RESULT_TIMEOUT=180  POLL=2
+  T_TO_DEVICE=420  T_INBOUND=120  T_FOCUS=10  T_RENDER=15
+  T_FROM_DEVICE=600  T_SENDING=15  T_SENT=240  T_PEER=240
+  T_TALK=3300  T_TALK_TO_DEVICE=120  T_TALK_TO_PEER=240
+  T_TALK_SETTLE=120
+```
+
+## tests/precursor/serial.sh and stop-patterns.txt
+
+```text
+A small Python program runs on the Pi and reads the whole log for each
+look. Message texts and names are cut there, so they never leave the Pi;
+what comes back goes through mask.sh. A message text is kept only if it
+holds TOKEN. A <line> is a mark, a number of whole lines; half a line
+counts for stop patterns only.
+
+Each row of stop-patterns.txt: how many matching lines make a stop, its
+kind, whether the previous image could help (it only chooses the advice
+that device-test.sh prints), and a Python pattern. "boots+1" is one more
+than STOP_BOOTS, the boots that belong to the run. When sigchat changes a
+log line that is matched here, in device-test.sh or in messages.sh,
+change both together.
+```
+
+## tests/precursor/keys.sh and inject.sh
+
+```text
+keys.sh knows MENU, DOWN, ENTER and TEXT and nothing else, so F1, whose
+menu holds "Wipe and quit", F3, Up, Left and Right cannot be sent. A
+second menu key in an open menu chooses the marked item, and the first
+one is "sleep", so MENU is refused while an earlier menu key of this boot
+was not followed by two Enters. A menu opened by hand is not seen.
+
+inject.sh sends the bytes and refuses unless the storage is mounted and
+nothing has panicked or restarted since. It looks on the Pi in the same
+call that sends, because the look of keys.sh is a second or two old. It
+escapes ^, \ and $ because `stuff` of screen turns ^Q and \021 into
+control bytes and replaces $NAME. It refuses the bytes of F1 and F3; F3
+is also XOFF, which can stop the serial line.
+```
+
+## tests/precursor/unlock.sh and inject-pin.sh
+
+```text
+unlock.sh waits for the prompt, types the PIN once through inject-pin.sh
+and then only reads. The PIN goes from its file to ssh on standard input,
+on the Pi into a file in /dev/shm and a register of screen, and both are
+cleared. It is in no argument list. The prompt counts only if "Requesting
+login password" comes before ROOTKEY.BOOTPW in the same boot, with no key
+since: the root key service prints that marker for other callers too.
+<log>.typed on the Pi holds the last prompt that was typed at, and a lock
+on the log keeps two runs apart, so one prompt gets the PIN once. If the
+local side is killed, the PIN may still be typed on the Pi.
+
+A panic or a restart closes the prompt for inject-pin.sh until the next
+request for a password. With STOP_FROM set, as device-test.sh does,
+unlock.sh also looks for stop patterns just before it types, so that the
+prompt of a restart nobody asked for does not get the PIN.
+```
+
+## tests/precursor/messages.sh, peer.py and conversation.txt
+
+```text
+peer.py keeps one signal-cli in JSON-RPC mode, so no number is in an
+argument list. It can list accounts, subscribe and send from
+TEST_PEER_NUMBER to TEST_DEVICE_NUMBER, nothing else. It takes both from
+test_env and prints neither.
+
+messages.sh types only while the peer's conversation is known to be in
+front, and looks again before Enter. Each call starts and ends its own
+peer. to-device leaves messages.state in OUT_DIR, which the other two
+need; talk writes conversation.tsv there. Exit codes are at its top.
+
+A message from the device that reaches the peer twice with one timestamp
+passes with a note: the app sends again when a connection closed under a
+send, and a phone shows one. Two timestamps for one line fail, and so does
+any double on the device.
+
+The coprocess is not called PEER, because bash would then set and unset
+PEER_PID, which the script uses itself.
+
+In conversation.txt "after <s>" waits until the line before has arrived
+and then <s> seconds; "now" sends at once. The peer's lines must differ in
+length, because the log shows only the length of a text, by which a
+message that came twice is found. Letters are a-z, digits and . , ? !
+
+mask.sh hides the PIN's digits wherever they stand. If the timestamp or
+the token of a message happens to hold them, a message step fails
+although the message went through, about once in a thousand messages with
+a PIN of four digits.
+```
+
+## tests/precursor/mask.sh
+
+```text
+A filter for log text. It needs PIN_FILE and prints nothing without it;
+PIN_FILE=/dev/null says that there is no PIN to hide. It hides the PIN,
+key echoes, phone numbers, account identifiers, link URIs, addresses and
+Wi-Fi names in the forms the system logs today. It cannot know new ones.
 ```
