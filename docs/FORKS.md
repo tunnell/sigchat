@@ -30,7 +30,7 @@ What the 29 commits do:
 
 | Commits | Change | Does sigchat need it? |
 |---|---|---|
-| 5 | Network. One commit: the name service accepts answers that contain an alias (CNAME), which Signal's servers send. Three commits: read and write timeouts fire when they should. One commit: the network service ignores a report without an address, which arrives when Wi-Fi drops. | Yes, to run. Without the first, linking fails with "DNS failure". Without the second, a read with a 5 second timeout blocked for about 89 seconds and held up sends. Without the third, the network service crashed on a Precursor and took the storage service with it; the fix has not yet run on a device. |
+| 5 | Network. One commit: the name service accepts answers that contain an alias (CNAME), which Signal's servers send. Three commits: read and write timeouts fire when they should. One commit: the network service ignores a report without an address, which arrives when Wi-Fi drops. | Yes, to run. Without the first, linking fails with "DNS failure". Without the second, a read with a 5 second timeout blocked for about 89 seconds and held up sends. Without the third, the network service crashed on a Precursor and took the storage service with it; the kernel with the fix has run on a device, but not through a Wi-Fi drop. |
 | 9 | The chat screen library, `libs/chat`: fixes, and new calls for alignment, headers and labels. | Yes: the new calls to compile, the fixes to draw correctly. |
 | 3 | Build. An app can take its translations from outside the xous-core tree. A newer curve25519-dalek is accepted. | Yes, to compile. |
 | 1 | Keyboard input is meant to keep working after an app quits. It has run on the device, but this case was not tested. | Useful. |

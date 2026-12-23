@@ -11,13 +11,28 @@ for what sigchat can do and how far to trust it.
 
 ## What has been tried
 
-As of 23 December 2026 this version passes its checks and unit tests and
-compiles for the Precursor. It has not been started yet, neither in
-hosted mode, nor in the Renode emulator, nor on a device. What this page
-says about running, flashing and first boot comes from earlier builds, on
-one Precursor and a Raspberry Pi. Where something has not been tried, the
-text says so. "By the source" means read in the source, not seen on a
-device.
+As of 23 December 2026:
+
+- The steps from "Clone the two repositories" to "Build the device
+  image" were followed once in an empty home directory on Arch Linux, by
+  a script that takes its commands from this page. The unit tests and
+  both Renode tests passed, and the image was built. Two things were not
+  as they will be for you: the two repositories came from local copies,
+  because this version was not public yet, and the Xous library was
+  release 1.98.1.1, copied in and not downloaded.
+- Hosted mode was started by the project's tests, not by the commands
+  here.
+- Images of this version's code, as far as its change of the TLS
+  library, were flashed four times to one Precursor through a Raspberry
+  Pi, with the script named under [Flashing](#flashing). Each time the
+  device started, took the unlock PIN, kept its link and exchanged
+  messages.
+- Not tried: the Debian package list, a flash directly over USB, linking
+  with this version, setting up Wi-Fi from the keyboard, and the return
+  to the stock system.
+
+Where something has not been tried, the text says so. "By the source"
+means read in the source, not seen on a device.
 
 ## What you need
 
@@ -42,7 +57,7 @@ Packages:
   libxkbcommon xdotool xorg-xset curl openssh usbutils`. Do not install
   the `rust` package next to rustup.
 - Debian and Ubuntu: `build-essential git pkg-config protobuf-compiler
-  python3 python3-venv libx11-6 libxcursor1 libxkbcommon-dev xdotool
+  python3 python3-dev python3-venv libx11-6 libxcursor1 libxkbcommon-dev xdotool
   x11-xserver-utils curl openssh-client usbutils`, and rustup from
   [rustup.rs](https://rustup.rs).
 
@@ -89,13 +104,19 @@ cargo xtask install-toolkit --force --no-verify
 cat "$(rustc --print sysroot)/lib/rustlib/riscv32imac-unknown-xous-elf/RUST_VERSION"
 ```
 
-The last line must print 1.98.1. The overrides are needed because
+The last line must print 1.98.1. On a new machine the installer first
+prints "Outdated toolchain installed."; that is normal here. The
+overrides are needed because
 `rust-toolchain.toml` asks for the current stable version. If the
 variable `RUSTUP_TOOLCHAIN` is set in your shell, it wins over them.
 
 `--no-verify` skips a check that compares some of xous-core's own crates
 with their published copies on crates.io. It has nothing to do with the
 library.
+
+Two warnings appear in many of the builds on this page and do no harm:
+"unused manifest key `lints.cargo`", and "Local package does not match
+the published source" for `utralib`.
 
 There are two releases of the library for 1.98.1. The installer takes the
 later one, 1.98.1.2, while the test builds up to now used 1.98.1.1;
@@ -200,8 +221,9 @@ bash tests/renode/run-renode-tests.sh --all
 
 The script builds sigchat and the images and runs two tests. One starts
 the system until it asks for the unlock PIN. The other also formats the
-storage and unlocks it. Their logs are in `target/sigchat-ci/`, with a 128 MiB
-file for each test that you can delete.
+storage and unlocks it. Their serial logs are in `target/sigchat-ci/`,
+with a 128 MiB file for each test that you can delete, and the test
+reports are in `tests/renode/renode-results/`.
 
 These images are for the emulator only. The script writes them to the
 same place as the image for the device, and the one for the second test
@@ -271,7 +293,8 @@ firmware, or the PDDB, the encrypted storage that holds your data.
 ## Flashing
 
 There are two ways. Both write only the image, and in both the device
-stands still, with a frozen screen, for the 17 to 26 minutes it takes.
+stands still, with a frozen screen, for the 18 minutes or so it takes;
+earlier versions of the script took up to 26.
 Do not interrupt it.
 
 - Through a Raspberry Pi. This is the complete way. An earlier version
@@ -416,9 +439,10 @@ keys.
 To an image you built earlier: copy it over `xous.img` under
 `xous-core/target/riscv32imac-unknown-xous-elf/release/` and flash it
 like a new one. This has been done with images from September 2026, and
-the account was still linked. It has not been tried from this version,
-whose kernel is newer; whether an older image then still reads the
-storage is not known.
+the account was still linked. It has not been tried on a device from
+this version, whose kernel is newer. In the Renode emulator an image
+from September still opened the storage and found the link after this
+version had written to it.
 
 To the stock system: follow
 [Updating your device](https://github.com/betrusted-io/betrusted-wiki/wiki/Updating-Your-Device)
@@ -458,6 +482,7 @@ of the repository, adds such a placeholder for each new text.
 | `pathspec 'sigchat-v1.0' did not match` | Your xous-core is older than the tag or a clone of the original. Run `git -C ~/code/xous-core fetch https://github.com/tunnell/xous-core.git tag sigchat-v1.0`. |
 | `file not found for module 'apps'`, or `cannot find value APP_NAME_SIGCHAT` | Write the [app list](#create-the-app-list) again. |
 | `Outdated toolchain installed`, `Version upgrade`, or `Toolchain ... not found` | The compiler and the Xous library do not match. Repeat [Pin the Rust toolchain](#pin-the-rust-toolchain). |
+| `can't find crate for 'core'` or `'std'`, for the target `riscv32imac-unknown-xous-elf` | The Xous library is not installed for this compiler. Repeat [Pin the Rust toolchain](#pin-the-rust-toolchain). |
 | `Missing translation` | Set `XOUS_EXTRA_LOCALES` as under [Hosted mode](#hosted-mode), run `touch ~/code/xous-core/locales/build.rs` and build again. |
 | Hosted mode hangs at the start and the log stops | The path of the clones may be [too long](#clone-the-two-repositories). |
 | Hosted mode, after hours: `ThreadNotAvailable`, then "no connection to Signal, still trying" | The emulator has run out of threads. Start it again. |

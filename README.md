@@ -40,14 +40,25 @@ about 350 crates.
 
 ## What works
 
-Seen on a Precursor on 7 September and 11 November 2026, with builds
-from September. The present code has not yet run on a device.
+Seen on a Precursor on 23 December 2026, with the code of this version
+as far as its change of the TLS library:
+
+- sigchat kept the link to an account that a build from September had
+  stored. The device was not linked again.
+- A text message in a one-to-one conversation arrived and was shown.
+- A message typed on the device reached the other account, with the
+  delivered mark, 23 to 33 seconds after Enter. Each time the first
+  attempt failed and sigchat sent the message again; see
+  [What does not work](#what-does-not-work).
+- The serial log held nothing of the message's text, and no account
+  identifier or phone number in full.
+
+Seen on 7 September and 11 November 2026 with builds from September,
+and not tried again since:
 
 - Linking to your account as a second device.
-- Receiving text messages in one-to-one conversations, mostly 8 to 20
-  seconds after they were sent.
-- Sending them, which is slow: between 11 and 97 seconds from Enter
-  until sigchat confirmed that Signal's server had the message.
+- Receiving text messages mostly 8 to 20 seconds after they were sent.
+  Sending took between 11 and 97 seconds then.
 - Starting a conversation by account identifier, the long code Signal
   gives every account. Usernames can be entered too, but that has not
   been tried on the device.
@@ -73,6 +84,10 @@ Signal.
   after a restart. The messages themselves stay in the PDDB.
 - A first message from someone who has only your phone number does not
   arrive. Once you have written to that person, their messages do.
+- A message is often sent twice. On the test device the first attempt
+  of every send failed and sigchat repeated it. The copy has the same
+  time stamp, and Signal's own apps appear to discard such a copy; that
+  was not tried, and other clients may show the message twice.
 - Disappearing messages: sigchat ignores the timer (see
   [Security](#security)).
 - Anything but text: attachments, voice notes, stickers, reactions,

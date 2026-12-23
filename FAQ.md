@@ -3,8 +3,9 @@
 For someone who has sigchat installed. The [README](README.md) says what
 it can and cannot do, and [BUILDING.md](BUILDING.md) how to install it.
 
-The answers are taken from the source. This version has not yet run on a
-Precursor, so what you see may differ in detail.
+The answers are taken from the source. On a Precursor this version has
+so far been seen to start, keep its link, and receive and send a
+message, so what you see may differ in detail.
 
 ## Linking
 
