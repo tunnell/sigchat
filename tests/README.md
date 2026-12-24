@@ -25,7 +25,7 @@ tests/ci/run.sh t0 t1
 
 | Tier | What it does |
 |---|---|
-| `t0` | `cargo metadata --locked`, rustfmt on all five crates, trailing whitespace, shell syntax, and a check that no log call prints an account identifier or message text in full |
+| `t0` | `cargo metadata --locked`, rustfmt on all five crates, trailing whitespace, shell syntax, a check that no log call prints an account identifier or message text in full, and the test of the script that reads the timing marks |
 | `t1` | `cargo check` and the unit tests of every crate, with the feature `hosted` |
 | `t3` | release build of sigchat for the device; needs the [Xous library](../BUILDING.md#pin-the-rust-toolchain) |
 | `deny` | `cargo deny` on advisories, bans and sources, but not licences; skipped with a message if cargo-deny is not installed |
