@@ -103,9 +103,9 @@ not pushed out by a newer one.
    the first, and so does the message, unless the contact's profile key
    is known; then it goes over the second, which does not tell the
    server who sends. On each, a reader and a writer thread share the
-   connection behind a lock. The reader holds the lock while it waits
-   for a frame, for five seconds at most, so a write can wait about that
-   long.
+   connection behind a lock. The reader waits for data without the lock
+   and takes it only to read, for ten milliseconds at most when nothing
+   is there, so a write leaves almost at once.
 4. When the server has accepted both, the display changes to "sent". A
    delivery receipt from the person written to changes it to
    "delivered".
@@ -235,6 +235,9 @@ the sigchat process writes:
   usernames
 - names of PDDB dictionaries, sizes, times, durations and errors
 - the servers contacted and the start of each request path
+- the time stamp of each message and of every other envelope that comes
+  in, such as a receipt or a typing notice, with a clock in milliseconds
+  at each step of its way (`perf/mark:`)
 
 It does not write message text, contacts' names, the device name, typed
 keys or the link address, the text inside the QR code. Where a text would

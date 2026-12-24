@@ -323,6 +323,18 @@ async fn two_sends(executor: &'static LocalExecutor<'static>) {
 }
 
 #[test]
+fn a_send_is_marked_when_taken_returned_and_saved() { on_big_stack(marked_send); }
+
+async fn marked_send(executor: &'static LocalExecutor<'static>) {
+    let (_log, ops, events) = start(executor, linked_store().await, vec![]).await;
+    super::tests::log_this_thread();
+    let send = InnerSend { recipient: PEER.into(), body: "hi".into(), timestamp: 1_700_000_000_001 };
+    ops.send(WorkerOp::Send(send)).await.unwrap();
+    assert!(matches!(next_event(&events).await, Event::SendComplete { .. }));
+    super::tests::assert_marks(1_700_000_000_001, &["send-taken", "send-returned", "send-saved"]);
+}
+
+#[test]
 fn a_frame_from_the_server_during_a_name_fetch_does_not_lose_the_name() { on_big_stack(one_name); }
 
 async fn one_name(executor: &'static LocalExecutor<'static>) {

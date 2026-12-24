@@ -20,7 +20,7 @@ use sigchat::SigChat;
 use uuid::Uuid;
 use xous::{CID, Message};
 use xous_ipc::Buffer;
-use xous_signal_worker::{Cmd, Event, run_signal_worker};
+use xous_signal_worker::{Cmd, Event, clock_ms, mark, mark_at, run_signal_worker};
 
 #[cfg(target_os = "xous")]
 #[unsafe(no_mangle)]
@@ -68,6 +68,7 @@ unsafe extern "Rust" fn __getrandom_v03_custom(dest: *mut u8, len: usize) -> Res
 }
 
 const CHAN_CAP: usize = 16;
+const ENTER: usize = 0x0d;
 
 use crate::dialogue::{SendStatus, ThreadMessage};
 use crate::msgreq::{GateOutcome, PendingMsg, RequestStore};
@@ -89,7 +90,7 @@ fn build_store() -> (PddbStore, bool, Arc<dyn KvBackend>) {
     match presage_store_pddb::PddbBackend::connect() {
         Ok(b) => {
             log::info!("sigchat: store=PDDB (real)");
-            let backend: Arc<dyn KvBackend> = Arc::new(b);
+            let backend: Arc<dyn KvBackend> = Arc::new(presage_store_pddb::SkipUnchanged::new(Arc::new(b)));
             (PddbStore::new_buffering(backend.clone()), true, backend)
         }
         Err(e) => {
@@ -138,6 +139,7 @@ struct AppStub {
     wipe_quit_pending: bool,
     link_refused: bool,
     account_unreadable: bool,
+    unmarked_rows: Vec<u64>,
 }
 
 impl AppStub {
@@ -172,6 +174,7 @@ impl AppStub {
             wipe_quit_pending: false,
             link_refused: false,
             account_unreadable: false,
+            unmarked_rows: Vec::new(),
         }
     }
 
@@ -274,6 +277,9 @@ impl AppStub {
         }
         sigchat.set_status_idle_text(&status);
         sigchat.redraw();
+        for ts in self.unmarked_rows.drain(..) {
+            mark("recv-row", ts);
+        }
         if self.last_status_one_shot {
             self.last_status.clear();
             self.last_status_one_shot = false;
@@ -1445,12 +1451,14 @@ fn deliver_message(app: &mut AppStub, sigchat: &SigChat, m: InboundMessage) {
                 &text,
                 footer.as_deref(),
             );
+            app.unmarked_rows.push(timestamp);
         }
     }
     if should_mark_read_on_deliver(&app.screen, uuid, app.reqs.is_pending(uuid)) {
         app.store.mark_thread_read(uuid);
     }
     if matches!(app.screen, Screen::Home) {
+        app.unmarked_rows.push(timestamp);
         show_overview(app, sigchat);
     }
     if !outgoing {
@@ -1458,7 +1466,13 @@ fn deliver_message(app: &mut AppStub, sigchat: &SigChat, m: InboundMessage) {
     }
 }
 
-fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, body: String) {
+fn handle_compose(
+    app: &mut AppStub,
+    sigchat: &SigChat,
+    cmd_tx: &Sender<Cmd>,
+    body: String,
+    entered_at: Option<u64>,
+) {
     let body = sanitize_compose_line(&body);
     let uuid = match app.screen {
         Screen::Thread { uuid } => uuid,
@@ -1496,6 +1510,9 @@ fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, bo
     }
     flush_holds(app, sigchat, FlushCause::Compose);
     let timestamp = unix_now_ms();
+    if let Some(t) = entered_at {
+        mark_at("send-enter", timestamp, t);
+    }
     app.store.push_outgoing_pending(uuid, body.clone(), timestamp);
     log_mark(timestamp, Some(uuid), "sending", "compose");
     let offset_ms = app.tz_offset_ms;
@@ -1514,8 +1531,10 @@ fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, bo
             footer.as_deref(),
         );
         sigchat.redraw();
+        mark("send-row", timestamp);
     }
     let send = Cmd::SendMessage { recipient: uuid.to_string(), body, timestamp };
+    mark("send-handed", timestamp);
     if cmd_tx.send_blocking(send).is_err() {
         app.store.mark_send_failed(timestamp);
         log_mark(timestamp, Some(uuid), "not-sent", "SendError");
@@ -1689,6 +1708,7 @@ fn wrapped_main() -> ! {
     let sigchat = SigChat::new(&chat);
     show_boot(&mut app, &sigchat, store_mounted);
     let mut user_post: Option<String> = None;
+    let mut entered_at: Option<u64> = None;
     loop {
         let msg = xous::receive_message(sid).unwrap();
         log::debug!("got message {:?}", msg);
@@ -1775,7 +1795,14 @@ fn wrapped_main() -> ! {
                 }
                 app.render(&sigchat);
             }
-            Some(SigchatOp::Rawkeys) => log::info!("got sigchat rawkeys"),
+            Some(SigchatOp::Rawkeys) => {
+                xous::msg_scalar_unpack!(msg, k1, k2, k3, k4, {
+                    if [k1, k2, k3, k4].contains(&ENTER) {
+                        entered_at = Some(clock_ms());
+                    }
+                });
+                log::info!("got sigchat rawkeys");
+            }
             Some(SigchatOp::HoldExpired) => {
                 flush_holds(&mut app, &sigchat, FlushCause::Deadline);
             }
@@ -1786,7 +1813,7 @@ fn wrapped_main() -> ! {
             _ => (),
         }
         if let Some(post) = user_post.take() {
-            handle_compose(&mut app, &sigchat, &cmd_tx, post);
+            handle_compose(&mut app, &sigchat, &cmd_tx, post, entered_at.take());
         }
     }
 }
@@ -1898,6 +1925,7 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
             group_title,
             outgoing,
         } => {
+            mark("recv-app", timestamp);
             let author_label =
                 sender_name.clone().or_else(|| sender_phone.clone()).unwrap_or_else(|| sender.clone());
             log::info!(
@@ -1989,6 +2017,7 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
             if app.store.mark_send_sent(timestamp) {
                 log_mark(timestamp, app.store.outgoing_thread(timestamp), "sent", "SendComplete");
                 repost_row(app, sigchat, timestamp);
+                mark("send-shown", timestamp);
             } else {
                 log_mark_dropped(timestamp, "sent");
             }
@@ -2001,6 +2030,7 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
             for &ts in &marked {
                 log_mark(ts, app.store.outgoing_thread(ts), "delivered", "DeliveryReceipt");
                 repost_row(app, sigchat, ts);
+                mark("send-receipt", ts);
             }
             log::info!(
                 "sigchat/gam_app: delivery receipt from {}: {} time stamps, {} marked",

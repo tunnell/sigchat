@@ -6,7 +6,8 @@ usage() {
 usage: tests/ci/run.sh <tier>...
 
   t0            cargo metadata, rustfmt, trailing whitespace, shell syntax,
-                account ids and message text in log calls
+                account ids and message text in log calls, the script that
+                reads the timing marks
   t1            hosted check and the unit tests of every crate
   t3            rv32 release build of the sigchat binary
   deny          cargo deny check of advisories, bans and sources
@@ -68,6 +69,7 @@ for tier in "$@"; do
         step t0-whitespace whitespace
         step t0-shell-syntax shell_syntax
         step t0-log-ids python3 tests/ci/check_log_ids.py
+        step t0-marks python3 tests/precursor/marks_test.py
         ;;
     t1)
         step t1-check cargo check --locked --workspace --features hosted

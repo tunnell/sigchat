@@ -67,6 +67,21 @@ The recording ends when the Pi restarts. Start it again the same way.
 | `messages.sh`, `peer.py` | send and receive messages, with signal-cli as the other side |
 | `mask.sh` | hides the PIN, phone numbers and other identifiers in text |
 
+`marks.py` shows where the time of a message goes; its test is
+`marks_test.py`. sigchat logs a line `perf/mark: <moment>` at each step
+of a message it sends or receives, with the message's time stamp and a
+clock in milliseconds. `<line>` is a number that `serial.sh mark` printed
+before the messages:
+
+```sh
+bash tests/precursor/serial.sh since <line> 'perf/mark: ' | python3 tests/precursor/marks.py
+```
+
+The first mark of a send is when sigchat takes the Enter key from its
+queue. The way of the key to sigchat, and any wait while sigchat is
+busy, come before it. A row counts as shown when sigchat has asked for
+it to be drawn, not when the drawing is done.
+
 ## The device test
 
 It flashes an image, unlocks the device and exchanges messages with it.
