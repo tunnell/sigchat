@@ -235,6 +235,9 @@ the sigchat process writes:
   usernames
 - names of PDDB dictionaries, sizes, times, durations and errors
 - the servers contacted and the start of each request path
+- the time stamp of each message and of every other envelope that comes
+  in, such as a receipt or a typing notice, with a clock in milliseconds
+  at each step of its way (`perf/mark:`)
 
 It does not write message text, contacts' names, the device name, typed
 keys or the link address, the text inside the QR code. Where a text would
