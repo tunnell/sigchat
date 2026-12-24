@@ -16,6 +16,7 @@ use presage::manager::Registered;
 use presage_store_pddb::PddbStore;
 use refusal::RefusalWatch;
 use xous_net_bridge::{SyncHttpClient, signal_production_roots};
+pub use xous_net_bridge::{clock_ms, mark, mark_at};
 
 const WORKER_THREAD: &str = "signal-worker";
 const WORKER_STACK_BYTES: usize = 2 * 1024 * 1024;
@@ -850,6 +851,7 @@ async fn process_received(
     use presage::libsignal_service::content::ContentBody;
     use presage::model::messages::Received;
 
+    let opened_at = clock_ms();
     log::info!(
         "worker: process_received variant={}",
         match &item {
@@ -973,6 +975,7 @@ async fn process_received(
             let sender_sid = content.metadata.sender.clone();
             let sender = peer;
             let timestamp = content.metadata.timestamp;
+            mark_at("recv-opened", timestamp, opened_at);
 
             use presage::libsignal_service::prelude::phonenumber::Mode;
             use presage::libsignal_service::protocol::ServiceId;
@@ -1022,6 +1025,7 @@ async fn process_received(
                 _ => None,
             };
 
+            mark("recv-passed", timestamp);
             event_tx
                 .send(Event::Message {
                     sender,
@@ -1131,6 +1135,7 @@ async fn handle_send(
     use presage::libsignal_service::protocol::{Aci, ServiceId};
 
     let timestamp = send.timestamp;
+    mark("send-taken", timestamp);
     let _perf_handle_send_start = std::time::Instant::now();
     log::info!(
         "perf/cold-send: START ts={} body_len={} recipient={}",
@@ -1205,6 +1210,9 @@ async fn handle_send(
         ));
         let outcome = send_fut.catch_unwind().await;
         let pipeline_ms = pipeline_start.elapsed().as_millis() as u64;
+        if matches!(outcome, Ok(Ok(()))) {
+            mark("send-returned", timestamp);
+        }
         log::info!(
             "perf/send: manager.send_message returned ts={} attempt={} pipeline_ms={} result={:?}",
             timestamp,
@@ -1249,6 +1257,7 @@ async fn handle_send(
                     }
                 }
                 let _perf_commit_ms = _perf_pre_commit.elapsed().as_millis();
+                mark("send-saved", timestamp);
                 log::info!(
                     "perf/send: batch_scope_commit ts={} attempt={} buffered_at_commit={} flush_sessions_ms={} commit_ms={}",
                     timestamp,
@@ -1665,6 +1674,7 @@ mod tests {
 
     thread_local! {
         static LOG_LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        static MARKS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
     struct CountLines;
@@ -1672,16 +1682,52 @@ mod tests {
     impl log::Log for CountLines {
         fn enabled(&self, _: &log::Metadata) -> bool { true }
 
-        fn log(&self, _: &log::Record) { LOG_LINES.set(LOG_LINES.get() + 1); }
+        fn log(&self, record: &log::Record) {
+            LOG_LINES.set(LOG_LINES.get() + 1);
+            let line = record.args().to_string();
+            if line.starts_with("perf/mark: ") {
+                MARKS.with_borrow_mut(|marks| marks.push(line));
+            }
+        }
 
         fn flush(&self) {}
+    }
+
+    pub(super) fn log_this_thread() {
+        static SET: std::sync::Once = std::sync::Once::new();
+        SET.call_once(|| log::set_logger(&CountLines).unwrap());
+        log::set_max_level(log::LevelFilter::Info);
+        LOG_LINES.set(0);
+        MARKS.take();
+    }
+
+    pub(super) fn assert_marks(ts: u64, moments: &[&str]) {
+        let mut before = 0;
+        let marks = MARKS.take();
+        assert_eq!(marks.len(), moments.len(), "{marks:?}");
+        for (line, moment) in marks.iter().zip(moments) {
+            let t: u64 = line.rsplit_once(" t=").unwrap().1.parse().unwrap();
+            assert_eq!(*line, format!("perf/mark: {moment} ts={ts} t={t}"));
+            assert!(t >= before, "{marks:?}");
+            before = t;
+        }
+    }
+
+    #[test]
+    fn a_message_with_text_is_marked_and_a_receipt_is_not() {
+        use presage::libsignal_service::proto::receipt_message::Type as RType;
+        log_this_thread();
+        process_one(receipt_message(RType::Delivery, &[444]));
+        process_one(ContentBody::DataMessage(data_message("", false)));
+        assert_marks(0, &[]);
+        process_one(ContentBody::DataMessage(data_message("hi", false)));
+        assert_marks(test_metadata().timestamp, &["recv-opened", "recv-passed"]);
     }
 
     #[test]
     fn a_long_receipt_is_read_only_at_its_end_and_logged_once() {
         use presage::libsignal_service::proto::receipt_message::Type as RType;
-        log::set_logger(&CountLines).unwrap();
-        log::set_max_level(log::LevelFilter::Info);
+        log_this_thread();
         let mut listed: Vec<u64> = (1..=49_999).collect();
         listed.push(49_950);
         let events = process_one(receipt_message(RType::Delivery, &listed));
