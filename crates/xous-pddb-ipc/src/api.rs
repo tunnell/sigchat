@@ -94,6 +94,8 @@ pub struct PddbKeyList {
 
 pub const PDDB_BUF_DATA_LEN: usize = 4072;
 
+pub const VPAGE_SIZE: usize = 4064;
+
 #[repr(C, align(4096))]
 pub struct PddbBuf {
     pub token: ApiToken,
