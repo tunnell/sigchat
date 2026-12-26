@@ -4,6 +4,7 @@ use num_traits::ToPrimitive;
 use xous::{CID, Message, send_message};
 use xous_ipc::Buffer;
 
+use crate::api::PddbKeyAttrIpc;
 use crate::api::SYSTEM_BASIS;
 use crate::api::{
     ApiToken, DICT_NAME_LEN, Error, ErrorKind, KEY_NAME_LEN, MAX_PDDBKLISTLEN, Opcode, PDDB_BUF_DATA_LEN,
@@ -233,6 +234,33 @@ pub struct KeyHandle<'a> {
     buf: Buffer<'a>,
 }
 
+impl KeyHandle<'_> {
+    pub fn len_and_reserved(&self) -> Result<(u64, u64), Error> {
+        let request = PddbKeyAttrIpc {
+            len: 0,
+            reserved: 0,
+            age: 0,
+            dict: String::new(),
+            basis: String::new(),
+            flags: 0,
+            index: 0,
+            token: self.token,
+            code: PddbRequestCode::Uninit,
+        };
+        let mut buf =
+            Buffer::into_buf(request).map_err(|_| Error::new(ErrorKind::Ipc, "Buffer::into_buf"))?;
+        buf.lend_mut(self.conn, Opcode::KeyAttributes.to_u32().unwrap())
+            .map_err(|_| Error::new(ErrorKind::Ipc, "lend_mut KeyAttributes"))?;
+        let response: PddbKeyAttrIpc = buf
+            .to_original::<PddbKeyAttrIpc, _>()
+            .map_err(|_| Error::new(ErrorKind::Ipc, "to_original KeyAttributes"))?;
+        match response.code {
+            PddbRequestCode::NoErr => Ok((response.len, response.reserved)),
+            other => Err(Error::new(ErrorKind::Internal, format!("KeyAttributes: {:?}", other))),
+        }
+    }
+}
+
 impl<'a> Read for KeyHandle<'a> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() {
@@ -309,6 +337,14 @@ impl<'a> Write for KeyHandle<'a> {
     }
 
     fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+impl KeyHandle<'_> {
+    pub fn skip_to_last(&mut self, len: u64) -> Result<(), Error> {
+        let (stored, _) = self.len_and_reserved()?;
+        self.pos = stored.saturating_sub(len);
+        Ok(())
+    }
 }
 
 impl<'a> Drop for KeyHandle<'a> {
