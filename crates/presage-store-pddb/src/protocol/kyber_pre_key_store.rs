@@ -103,13 +103,13 @@ impl KyberPreKeyStore for PddbProtocolStore {
             let key = format!("{}.{}", u32::from(kyber_prekey_id), u32::from(ec_prekey_id));
             let new_base_bytes = base_key.serialize();
 
-            if let Some(prior) = self.store.backend.get(&dict, &key).map_err(protocol_backend_err)? {
-                if prior == new_base_bytes.as_ref() {
-                    return Err(SignalProtocolError::InvalidMessage(
-                        CiphertextMessageType::PreKey,
-                        "reused base key",
-                    ));
-                }
+            if let Some(prior) = self.store.backend.get(&dict, &key).map_err(protocol_backend_err)?
+                && prior == new_base_bytes.as_ref()
+            {
+                return Err(SignalProtocolError::InvalidMessage(
+                    CiphertextMessageType::PreKey,
+                    "reused base key",
+                ));
             }
             self.store.backend.put(&dict, &key, &new_base_bytes).map_err(protocol_backend_err)?;
         } else {
@@ -252,12 +252,12 @@ mod tests {
         let mut best: Option<u32> = None;
         let mut last_resort_records = Vec::new();
         for id in &ids {
-            if let Some(env) = load_envelope(keys, KyberPreKeyId::from(*id)).unwrap() {
-                if env.is_last_resort {
-                    last_resort += 1;
-                    best = Some(best.map_or(*id, |b| b.max(*id)));
-                    last_resort_records.push(env.record);
-                }
+            if let Some(env) = load_envelope(keys, KyberPreKeyId::from(*id)).unwrap()
+                && env.is_last_resort
+            {
+                last_resort += 1;
+                best = Some(best.map_or(*id, |b| b.max(*id)));
+                last_resort_records.push(env.record);
             }
         }
         Answers {
