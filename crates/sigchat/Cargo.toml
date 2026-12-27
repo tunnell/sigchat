@@ -72,3 +72,6 @@ uuid = { version = "1", default-features = false, features = ["std", "v5"] }
 getrandom = { version = "0.3", default-features = false }
 
 trng = { path = "../../../xous-core/services/trng" }
+
+[lints]
+workspace = true

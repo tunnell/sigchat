@@ -26,3 +26,6 @@ url = "2"
 [dev-dependencies]
 rcgen = "0.13"
 futures-lite = { workspace = true }
+
+[lints]
+workspace = true
