@@ -6,8 +6,8 @@ use xous_ipc::Buffer;
 
 use crate::api::SYSTEM_BASIS;
 use crate::api::{
-    ApiToken, DICT_NAME_LEN, Error, ErrorKind, KEY_NAME_LEN, MAX_PDDBKLISTLEN, Opcode, PDDB_BUF_DATA_LEN,
-    PddbBuf, PddbDictRequest, PddbKeyAttrIpc, PddbKeyList, PddbKeyRequest, PddbRequestCode, PddbRetcode,
+    ApiToken, DICT_NAME_LEN, Error, ErrorKind, KEY_NAME_LEN, MAX_PDDBKLISTLEN, Opcode, PddbBuf,
+    PddbDictRequest, PddbKeyAttrIpc, PddbKeyList, PddbKeyRequest, PddbRequestCode, PddbRetcode,
     SERVER_NAME_PDDB, SERVER_NAME_PDDB_POLLER, VPAGE_SIZE,
 };
 
@@ -267,7 +267,7 @@ impl<'a> Read for KeyHandle<'a> {
         let readlen = {
             let pbuf = PddbBuf::from_slice_mut(self.buf.as_mut());
             pbuf.token = self.token;
-            let n = buf.len().min(crate::api::VPAGE_SIZE);
+            let n = buf.len().min(VPAGE_SIZE);
             pbuf.len = n as u16;
             pbuf.retcode = PddbRetcode::Uninit;
             pbuf.position = self.pos;
