@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use async_trait::async_trait;
 use presage::libsignal_service::protocol::{
@@ -104,8 +105,8 @@ impl SessionStore for PddbProtocolStore {
                 .map_err(|_| SignalProtocolError::InvalidState("session cache", "poisoned".into()))?;
             for (dev_id, ser) in &bundle {
                 let cache_key = (self.identity, key.1.clone(), *dev_id);
-                if !cache.contains_key(&cache_key) {
-                    cache.insert(cache_key, SessionRecord::deserialize(ser)?);
+                if let Entry::Vacant(e) = cache.entry(cache_key) {
+                    e.insert(SessionRecord::deserialize(ser)?);
                 }
             }
         }
