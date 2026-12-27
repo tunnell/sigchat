@@ -150,6 +150,7 @@ phone number.
 | `signal.profiles`, `signal.profile_avatars` | a hash | Profiles and pictures |
 | `signal.groups`, `signal.group_avatars` | the group's master key | Groups and pictures |
 | `signal.request_state` | account identifier, or one derived from the group's master key | One letter: accepted or rejected |
+| `sigchat.settings` | `text_size` | `regular` or `large`; regular when absent |
 | `sigchat.dialogue` | `boot`, `overview`, `lookup`, `thread` | An empty record for each kind of screen opened, made by the chat library; no messages |
 
 Messages are not stored. Builds before version 1.0.0 wrote every

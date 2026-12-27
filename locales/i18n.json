@@ -34,6 +34,13 @@
         "ja": "Close menu *EN*",
         "zh": "Close menu *EN*"
     },
+    "sigchat.menu.text_size": {
+        "en": "Text size",
+        "en-tts": "Text size",
+        "fr": "Text size *EN*",
+        "ja": "Text size *EN*",
+        "zh": "Text size *EN*"
+    },
     "sigchat.no": {
         "en": "No",
         "en-tts": "No",
@@ -54,6 +61,20 @@
         "fr": "finalizing link. this can take a minute ... *EN*",
         "ja": "finalizing link. this can take a minute ... *EN*",
         "zh": "finalizing link. this can take a minute ... *EN*"
+    },
+    "sigchat.text_size.large": {
+        "en": "Text size: large",
+        "en-tts": "Text size: large",
+        "fr": "Text size: large *EN*",
+        "ja": "Text size: large *EN*",
+        "zh": "Text size: large *EN*"
+    },
+    "sigchat.text_size.regular": {
+        "en": "Text size: regular",
+        "en-tts": "Text size: regular",
+        "fr": "Text size: regular *EN*",
+        "ja": "Text size: regular *EN*",
+        "zh": "Text size: regular *EN*"
     },
     "sigchat.yes": {
         "en": "Yes",

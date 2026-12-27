@@ -18,4 +18,5 @@ pub enum MenuOp {
     Noop,
     Threads,
     Link,
+    TextSize,
 }
