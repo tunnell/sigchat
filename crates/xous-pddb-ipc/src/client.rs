@@ -4,7 +4,6 @@ use num_traits::ToPrimitive;
 use xous::{CID, Message, send_message};
 use xous_ipc::Buffer;
 
-use crate::api::PddbKeyAttrIpc;
 use crate::api::SYSTEM_BASIS;
 use crate::api::{
     ApiToken, DICT_NAME_LEN, Error, ErrorKind, KEY_NAME_LEN, MAX_PDDBKLISTLEN, Opcode, PDDB_BUF_DATA_LEN,
