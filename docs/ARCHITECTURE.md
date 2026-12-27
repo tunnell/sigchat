@@ -44,7 +44,7 @@ In hosted mode the same processes run as programs on Linux.
 
 ## Crates
 
-The five crates are `sigchat`, `xous-signal-worker`, `xous-net-bridge`,
+The crates are `sigchat`, `xous-signal-worker`, `xous-net-bridge`,
 `presage-store-pddb` and `xous-pddb-ipc`;
 [crates/README.md](../crates/README.md) has a table of what each is for.
 They all run in the sigchat process. The split is for reading and
@@ -84,14 +84,18 @@ the kernel fork, xous-core.
    profile is fetched. A sender you have not accepted goes to the
    message requests, of which at most 20 are kept.
 
-The main loop keeps the five newest messages in memory, and up to five
-for each open message request. A message that is still being sent is
-not pushed out by a newer one.
+The main loop keeps up to five messages for each conversation in memory
+and 50 in all, and up to five for each open message request. At a limit
+the oldest read message goes first, then the oldest unread one, and one
+that is still being sent only if there is no other.
 
 ## An outgoing message
 
-1. Enter in a conversation reaches `handle_compose`. The message is
-   shown as "sending", and a `Cmd::SendMessage` goes to the worker.
+1. Enter in a conversation reaches `handle_compose`. A line that was
+   typed elsewhere, in whole or in part, is not sent: `sigchat/draft.rs`
+   keeps each typed key with the conversation that was open. Otherwise
+   the message is shown as "sending", and a `Cmd::SendMessage` goes to
+   the worker.
 2. The worker calls presage, with its receive stream kept open and not
    read meanwhile; what arrives waits in a queue. For a first message to
    someone, libsignal-service fetches that person's prekeys, public keys
@@ -106,9 +110,9 @@ not pushed out by a newer one.
    connection behind a lock. The reader waits for data without the lock
    and takes it only to read, for ten milliseconds at most when nothing
    is there, so a write leaves almost at once.
-4. When the server has accepted both, the display changes to "sent". A
-   delivery receipt from the person written to changes it to
-   "delivered".
+4. When the server has accepted both, the display changes to "sent", and
+   only then are the sessions written to the PDDB. A delivery receipt from
+   the person written to changes it to "delivered".
 
 If the connection closes during a send, the worker tries up to six
 times, with growing pauses, and with the same time stamp. If the server
@@ -148,8 +152,8 @@ phone number.
 | `signal.contacts`, `signal.profile_keys` | account identifier | Names, numbers, profile keys |
 | `signal.profiles`, `signal.profile_avatars` | a hash | Profiles and pictures |
 | `signal.groups`, `signal.group_avatars` | the group's master key | Groups and pictures |
-| `signal.request_state` | account identifier, or one derived from the group's master key | One letter: accepted or rejected |
-| `sigchat.dialogue` | conversation identifier | An empty record for each conversation or screen opened, made by the chat library; no messages |
+| `signal.request_state` | account identifier, or one derived from the group's master key | One letter: accepted; earlier builds also stored rejected |
+| `sigchat.dialogue` | `boot`, `overview`, `lookup`, `thread` | An empty record for each kind of screen opened, made by the chat library; no messages |
 
 Messages are not stored. Builds before version 1.0.0 wrote every
 message to `signal.threads.<hash>` and sticker packs to
@@ -169,6 +173,9 @@ When you change this:
 - Session state is kept in memory first. It is written after a send,
   when the server says that its queue is empty, and when nothing has
   arrived for a second. A power cut before that loses what came since.
+  A write that fails is tried again at the next of these moments. The
+  idle one comes only while the receive stream is open, and after it
+  has failed too, at most once a minute.
 - During a send, writes are collected and made at the end, or dropped if
   the send fails. Session state is the exception: it stays in memory and
   is written at the next of the moments above.
@@ -176,9 +183,35 @@ When you change this:
   whose name begins with `signal.` or `sigchat.` in every basis that is
   open, lists again, and says "wiped" only when none is left. While the
   system basis is locked it deletes nothing and says so.
-- Apart from the wipe, no request to the PDDB names a basis, so the PDDB
-  writes to the basis that was opened last. With a second basis open,
-  the account's data is spread over both.
+- Every request of the store names the system basis, `.System`. Builds
+  of `main` from before 26 December 2026 named none, and the PDDB then
+  writes to the basis that was opened last. So the app looks into the other open bases when it comes to the
+  front and before a link. If a `signal.` dictionary there holds a key, it
+  says so. It refuses a link when the system basis has no account and
+  such data is open, and when the system basis is locked.
+- Deleting a message request deletes the group, and the contact, profile
+  key and profile of its senders and the group's members, unless an
+  accepted conversation or group or another open request needs them.
+  Sessions, identity keys and sender keys stay.
+- A contact from the phone's own list has no profile key. If it has a
+  name, a contact made from a message does not replace it, and it stays
+  when a request is deleted.
+- `sigchat.dialogue` is written by xous-core's chat library, which names
+  no basis, so it can still appear in a second one. Builds of `main` from
+  before 26 December 2026 used the contact's identifier as its key;
+  those records stay until a wipe.
+- A record of at least one page of 4064 bytes is overwritten in place, a
+  page at a time, if the new value is not shorter and fits the space the
+  PDDB has reserved for the record. If that is interrupted, a record of
+  several pages can be part new and part old. If it still decodes,
+  nothing notices.
+- Any other record is deleted and created again. A record shorter than a
+  page shares its page with others, and if that page cannot be read, an
+  overwrite in place stops the whole PDDB. A shorter value would
+  keep the old end, because a write never truncates. A record that
+  outgrows its space must not grow in place: after a restart the PDDB
+  can place a new large record directly behind the last one, and the
+  growing record would then overwrite it without an error.
 - Without the feature `pddb-real` the store is in memory only and is
   gone when the app ends. With it, if the PDDB service cannot be reached
   at start, there is no store and sigchat refuses to link.
@@ -278,6 +311,10 @@ Someone who reads the log still learns when you write and how much.
   keys. The feature `link-uri-uart`, made for automated tests, prints
   the link address; whoever reads it while you link can attach your
   sigchat to an account of theirs. Use neither in a build for yourself.
+- The feature `timing-marks`, made for measuring, adds the time stamp of
+  each message and of every other envelope that comes in, such as a
+  receipt or a typing notice, with a clock in milliseconds at each step
+  of its way (`perf/mark:`).
 - The filter for typed keys, for identifiers inside error texts and for
   the Signal libraries' own messages (`sigchat/log_filter.rs`) works only
   on the device. A hosted run prints typed keys in its terminal.

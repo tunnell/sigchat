@@ -9,6 +9,7 @@ publish.workspace = true
 
 [features]
 custom-server = ["libsignal-service/custom-server"]
+timing-marks = []
 
 [dependencies]
 rustls = "0.22.4"
