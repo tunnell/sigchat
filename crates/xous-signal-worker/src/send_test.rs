@@ -338,6 +338,20 @@ async fn two_sends(executor: &'static LocalExecutor<'static>) {
     assert_eq!(count(&log, "signed-in open"), 1, "one connection");
 }
 
+#[cfg(feature = "timing-marks")]
+#[test]
+fn a_send_is_marked_when_taken_returned_and_saved() { on_big_stack(marked_send); }
+
+#[cfg(feature = "timing-marks")]
+async fn marked_send(executor: &'static LocalExecutor<'static>) {
+    let (_log, ops, events) = start(executor, linked_store().await, vec![]).await;
+    super::tests::log_this_thread();
+    let send = InnerSend { recipient: PEER.into(), body: "hi".into(), timestamp: 1_700_000_000_001 };
+    ops.send(WorkerOp::Send(send)).await.unwrap();
+    assert!(matches!(next_event(&events).await, Event::SendComplete { .. }));
+    super::tests::assert_marks(1_700_000_000_001, &["send-taken", "send-returned", "send-saved"]);
+}
+
 #[test]
 fn a_frame_from_the_server_during_a_name_fetch_does_not_lose_the_name() { on_big_stack(one_name); }
 
@@ -546,6 +560,45 @@ async fn copy_from_the_phone(executor: &'static LocalExecutor<'static>) {
     }
 }
 
+#[test]
+fn the_numbers_of_the_account_and_of_a_sender_are_plain() { on_big_stack(plain_numbers); }
+
+async fn plain_numbers(_: &'static LocalExecutor<'static>) {
+    let mut store = linked_store().await;
+    let contact = presage::model::contacts::Contact {
+        uuid: PEER.parse().unwrap(),
+        phone_number: Some("+390555550100".parse().unwrap()),
+        name: "Bill".into(),
+        verified: Default::default(),
+        profile_key: vec![1; 32],
+        expire_timer: 0,
+        expire_timer_version: 2,
+        inbox_position: 0,
+        avatar: None,
+    };
+    store.save_contact(&contact).await.unwrap();
+    let messages = vec![vec![message_from_peer(&store).await]];
+    let envelopes = Arc::new(Mutex::new(messages.into()));
+    let http = Arc::new(FakeServer { log: Log::default(), envelopes });
+    let (cmds, cmd_rx) = async_channel::bounded(16);
+    let (event_tx, events) = async_channel::bounded(16);
+    let run = move || worker_main(store, http, cmd_rx, event_tx);
+    let worker = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn(run).unwrap();
+    match next_event(&events).await {
+        Event::LinkComplete { phone, .. } => assert_eq!(phone, "+15555550100"),
+        other => panic!("unexpected event: {other:?}"),
+    }
+    cmds.send(Cmd::StartReceive).await.unwrap();
+    assert!(matches!(next_event(&events).await, Event::ReceiveStarted));
+    match next_event(&events).await {
+        Event::Message { sender_phone, .. } => assert_eq!(sender_phone.as_deref(), Some("+390555550100")),
+        other => panic!("unexpected event: {other:?}"),
+    }
+    cmds.send(Cmd::Logout).await.unwrap();
+    while !matches!(next_event(&events).await, Event::LoggedOut) {}
+    worker.join().unwrap();
+}
+
 const PNI_KYBER: &str = "signal.protocol.pni.kyber_prekey";
 
 #[derive(Debug, Default)]
@@ -641,6 +694,115 @@ async fn send_completes(ops: &Sender<WorkerOp>, events: &Receiver<Event>) {
             other => panic!("unexpected event: {other:?}"),
         }
     }
+}
+
+#[derive(Debug, Default)]
+struct RefusesFirstSession {
+    records: MockBackend,
+    session_puts: Mutex<usize>,
+}
+
+impl KvBackend for RefusesFirstSession {
+    fn get(&self, dict: &str, key: &str) -> Result<Option<Vec<u8>>, presage_store_pddb::Error> {
+        self.records.get(dict, key)
+    }
+
+    fn put(&self, dict: &str, key: &str, value: &[u8]) -> Result<(), presage_store_pddb::Error> {
+        if dict == SESSIONS {
+            let mut puts = self.session_puts.lock().unwrap();
+            *puts += 1;
+            if *puts == 1 {
+                return Err(presage_store_pddb::Error::Backend("refused".into()));
+            }
+        }
+        self.records.put(dict, key, value)
+    }
+
+    fn delete(&self, dict: &str, key: &str) -> Result<(), presage_store_pddb::Error> {
+        self.records.delete(dict, key)
+    }
+
+    fn delete_dict(&self, dict: &str) -> Result<(), presage_store_pddb::Error> {
+        self.records.delete_dict(dict)
+    }
+
+    fn list_keys(&self, dict: &str) -> Result<Vec<String>, presage_store_pddb::Error> {
+        self.records.list_keys(dict)
+    }
+}
+
+#[test]
+fn a_failed_save_after_a_send_is_tried_again() { on_big_stack(save_tried_again); }
+
+async fn save_tried_again(executor: &'static LocalExecutor<'static>) {
+    let backend = Arc::new(RefusesFirstSession::default());
+    let store = linked_store_on(backend.clone()).await;
+    let (log, ops, events) = start(executor, store.clone(), vec![]).await;
+    send_completes(&ops, &events).await;
+
+    let end = Instant::now() + Duration::from_secs(10);
+    while backend.list_keys(SESSIONS).unwrap().len() < 2 && Instant::now() < end {
+        futures_timer::Delay::new(Duration::from_millis(10)).await;
+    }
+    assert_eq!(*backend.session_puts.lock().unwrap(), 3, "one refused, then both sessions");
+    let restarted = PddbStore::new(backend.clone());
+    for name in [OWN, PEER] {
+        let address = ProtocolAddress::new(name.into(), DeviceId::new(1).unwrap());
+        let sent = store.aci_protocol_store().load_session(&address).await.unwrap().unwrap();
+        let stored = restarted.aci_protocol_store().load_session(&address).await.unwrap();
+        let stored = stored.expect("the session is in storage");
+        assert_eq!(stored.serialize().unwrap(), sent.serialize().unwrap(), "{name}");
+    }
+    assert_eq!(count(&log, &format!("PUT /v1/messages/{PEER}")), 1, "the message is not sent again");
+}
+
+#[derive(Debug, Default)]
+struct RefusesSessions {
+    records: MockBackend,
+    events: Mutex<Option<Receiver<Event>>>,
+    events_at_put: Mutex<Vec<usize>>,
+}
+
+impl KvBackend for RefusesSessions {
+    fn get(&self, dict: &str, key: &str) -> Result<Option<Vec<u8>>, presage_store_pddb::Error> {
+        self.records.get(dict, key)
+    }
+
+    fn put(&self, dict: &str, key: &str, value: &[u8]) -> Result<(), presage_store_pddb::Error> {
+        if dict != SESSIONS {
+            return self.records.put(dict, key, value);
+        }
+        let waiting = self.events.lock().unwrap().as_ref().unwrap().len();
+        self.events_at_put.lock().unwrap().push(waiting);
+        Err(presage_store_pddb::Error::Backend("refused".into()))
+    }
+
+    fn delete(&self, dict: &str, key: &str) -> Result<(), presage_store_pddb::Error> {
+        self.records.delete(dict, key)
+    }
+
+    fn delete_dict(&self, dict: &str) -> Result<(), presage_store_pddb::Error> {
+        self.records.delete_dict(dict)
+    }
+
+    fn list_keys(&self, dict: &str) -> Result<Vec<String>, presage_store_pddb::Error> {
+        self.records.list_keys(dict)
+    }
+}
+
+#[test]
+fn a_message_is_sent_before_its_session_is_saved() { on_big_stack(sent_before_saved); }
+
+async fn sent_before_saved(executor: &'static LocalExecutor<'static>) {
+    let backend = Arc::new(RefusesSessions::default());
+    let store = linked_store_on(backend.clone()).await;
+    let (log, ops, events) = start(executor, store, vec![]).await;
+    *backend.events.lock().unwrap() = Some(events.clone());
+    send_completes(&ops, &events).await;
+    assert_eq!(count(&log, &format!("PUT /v1/messages/{PEER}")), 1, "the server has the message");
+    let at_put = backend.events_at_put.lock().unwrap().clone();
+    assert!(at_put.starts_with(&[1, 1]), "both saves find the event waiting: {at_put:?}");
+    assert!(events.is_empty(), "neither a failed save nor its retry reports anything");
 }
 
 #[test]

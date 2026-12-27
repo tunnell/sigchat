@@ -2,6 +2,7 @@ mod api;
 #[cfg(any(target_os = "xous", test))]
 mod clock;
 mod dialogue;
+mod draft;
 #[cfg(any(target_os = "xous", test))]
 mod log_filter;
 mod msgreq;
@@ -20,7 +21,7 @@ use sigchat::SigChat;
 use uuid::Uuid;
 use xous::{CID, Message};
 use xous_ipc::Buffer;
-use xous_signal_worker::{Cmd, Event, run_signal_worker};
+use xous_signal_worker::{Cmd, Event, clock_ms, mark, mark_at, run_signal_worker};
 
 #[cfg(target_os = "xous")]
 #[unsafe(no_mangle)]
@@ -68,6 +69,7 @@ unsafe extern "Rust" fn __getrandom_v03_custom(dest: *mut u8, len: usize) -> Res
 }
 
 const CHAN_CAP: usize = 16;
+const ENTER: usize = 0x0d;
 
 use crate::dialogue::{SendStatus, ThreadMessage};
 use crate::msgreq::{GateOutcome, PendingMsg, RequestStore};
@@ -107,7 +109,8 @@ fn build_store() -> (PddbStore, bool, Arc<dyn KvBackend>) {
     (PddbStore::new(backend.clone()), false, backend)
 }
 
-const INBOX_CAPACITY: usize = 5;
+const THREAD_CAPACITY: usize = 5;
+const INBOX_CAPACITY: usize = 50;
 
 struct AppStub {
     screen: Screen,
@@ -138,8 +141,10 @@ struct AppStub {
     wipe_quit_pending: bool,
     link_refused: bool,
     account_unreadable: bool,
+    unmarked_rows: Vec<u64>,
     pddb: pddb::Pddb,
     bases_looked: Vec<Vec<String>>,
+    draft: draft::Draft,
 }
 
 impl AppStub {
@@ -148,7 +153,7 @@ impl AppStub {
         AppStub {
             screen: Screen::Menu,
             linked: false,
-            store: MessageStore::new(INBOX_CAPACITY),
+            store: MessageStore::new(THREAD_CAPACITY, INBOX_CAPACITY),
             llio: llio::Llio::new(&xns),
             last_status: String::new(),
             linking_in_progress: false,
@@ -174,8 +179,10 @@ impl AppStub {
             wipe_quit_pending: false,
             link_refused: false,
             account_unreadable: false,
+            unmarked_rows: Vec::new(),
             pddb: pddb::Pddb::new(),
             bases_looked: Vec::new(),
+            draft: draft::Draft::default(),
         }
     }
 
@@ -278,6 +285,9 @@ impl AppStub {
         }
         sigchat.set_status_idle_text(&status);
         sigchat.redraw();
+        for ts in self.unmarked_rows.drain(..) {
+            mark("recv-row", ts);
+        }
         if self.last_status_one_shot {
             self.last_status.clear();
             self.last_status_one_shot = false;
@@ -1570,12 +1580,14 @@ fn deliver_message(app: &mut AppStub, sigchat: &SigChat, m: InboundMessage) {
                 &text,
                 footer.as_deref(),
             );
+            app.unmarked_rows.push(timestamp);
         }
     }
     if should_mark_read_on_deliver(&app.screen, uuid, app.reqs.is_pending(uuid)) {
         app.store.mark_thread_read(uuid);
     }
     if matches!(app.screen, Screen::Home) {
+        app.unmarked_rows.push(timestamp);
         show_overview(app, sigchat);
     }
     if !outgoing {
@@ -1583,12 +1595,22 @@ fn deliver_message(app: &mut AppStub, sigchat: &SigChat, m: InboundMessage) {
     }
 }
 
-fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, body: String) {
-    let body = sanitize_compose_line(&body);
+fn handle_compose(
+    app: &mut AppStub,
+    sigchat: &SigChat,
+    cmd_tx: &Sender<Cmd>,
+    line: String,
+    entered_at: Option<u64>,
+) {
+    let keys = app.draft.take_entered();
+    let body = sanitize_compose_line(&line);
     let uuid = match app.screen {
         Screen::Thread { uuid } => uuid,
         Screen::Home => {
             open_selected(app, sigchat);
+            if matches!(app.screen, Screen::Thread { .. }) && !body.is_empty() {
+                show_not_sent(sigchat, &body);
+            }
             return;
         }
         Screen::Boot => {
@@ -1601,6 +1623,11 @@ fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, bo
         }
     };
     if body.trim().is_empty() {
+        return;
+    }
+    if !draft::typed_in(&keys, &line, uuid) {
+        open_thread(app, sigchat, uuid);
+        show_not_sent(sigchat, &body);
         return;
     }
     if app.reqs.is_pending(uuid) {
@@ -1621,6 +1648,9 @@ fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, bo
     }
     flush_holds(app, sigchat, FlushCause::Compose);
     let timestamp = unix_now_ms();
+    if let Some(t) = entered_at {
+        mark_at("send-enter", timestamp, t);
+    }
     app.store.push_outgoing_pending(uuid, body.clone(), timestamp);
     log_mark(timestamp, Some(uuid), "sending", "compose");
     let offset_ms = app.tz_offset_ms;
@@ -1639,13 +1669,21 @@ fn handle_compose(app: &mut AppStub, sigchat: &SigChat, cmd_tx: &Sender<Cmd>, bo
             footer.as_deref(),
         );
         sigchat.redraw();
+        mark("send-row", timestamp);
     }
     let send = Cmd::SendMessage { recipient: uuid.to_string(), body, timestamp };
+    mark("send-handed", timestamp);
     if cmd_tx.send_blocking(send).is_err() {
         app.store.mark_send_failed(timestamp);
         log_mark(timestamp, Some(uuid), "not-sent", "SendError");
         repost_row(app, sigchat, timestamp);
     }
+}
+
+fn show_not_sent(sigchat: &SigChat, body: &str) {
+    log::info!("composed line may not be for this thread; not sent ({} bytes)", body.len());
+    sigchat.post_add(SYSTEM_AUTHOR, unix_now_ms(), &format!("Not sent, may not be for this chat:\n{body}"));
+    sigchat.redraw();
 }
 
 fn unix_now_ms() -> u64 {
@@ -1814,6 +1852,7 @@ fn wrapped_main() -> ! {
     let sigchat = SigChat::new(&chat);
     show_boot(&mut app, &sigchat, store_mounted);
     let mut user_post: Option<String> = None;
+    let mut entered_at: Option<u64> = None;
     loop {
         let msg = xous::receive_message(sid).unwrap();
         log::debug!("got message {:?}", msg);
@@ -1901,7 +1940,15 @@ fn wrapped_main() -> ! {
                 }
                 app.render(&sigchat);
             }
-            Some(SigchatOp::Rawkeys) => log::info!("got sigchat rawkeys"),
+            Some(SigchatOp::Rawkeys) => xous::msg_scalar_unpack!(msg, k1, k2, k3, k4, {
+                if [k1, k2, k3, k4].contains(&ENTER) {
+                    entered_at = Some(clock_ms());
+                }
+                let thread = if let Screen::Thread { uuid } = app.screen { Some(uuid) } else { None };
+                for key in [k1, k2, k3, k4] {
+                    app.draft.key(char::from_u32(key as u32).unwrap_or('\u{0}'), thread);
+                }
+            }),
             Some(SigchatOp::HoldExpired) => {
                 flush_holds(&mut app, &sigchat, FlushCause::Deadline);
             }
@@ -1912,7 +1959,7 @@ fn wrapped_main() -> ! {
             _ => (),
         }
         if let Some(post) = user_post.take() {
-            handle_compose(&mut app, &sigchat, &cmd_tx, post);
+            handle_compose(&mut app, &sigchat, &cmd_tx, post, entered_at.take());
         }
     }
 }
@@ -2024,6 +2071,7 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
             group_title,
             outgoing,
         } => {
+            mark("recv-app", timestamp);
             let author_label =
                 sender_name.clone().or_else(|| sender_phone.clone()).unwrap_or_else(|| sender.clone());
             log::info!(
@@ -2115,6 +2163,7 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
             if app.store.mark_send_sent(timestamp) {
                 log_mark(timestamp, app.store.outgoing_thread(timestamp), "sent", "SendComplete");
                 repost_row(app, sigchat, timestamp);
+                mark("send-shown", timestamp);
             } else {
                 log_mark_dropped(timestamp, "sent");
             }
@@ -2127,6 +2176,7 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
             for &ts in &marked {
                 log_mark(ts, app.store.outgoing_thread(ts), "delivered", "DeliveryReceipt");
                 repost_row(app, sigchat, ts);
+                mark("send-receipt", ts);
             }
             log::info!(
                 "sigchat/gam_app: delivery receipt from {}: {} time stamps, {} marked",
@@ -2351,7 +2401,7 @@ mod tests {
         m
     }
 
-    fn test_store() -> MessageStore { MessageStore::new(16) }
+    fn test_store() -> MessageStore { MessageStore::new(16, 16) }
 
     const AUG13: u64 = 20_678 * 86_400_000 + 14 * 3_600_000 + 32 * 60_000;
 
@@ -3286,6 +3336,8 @@ mod tests {
             ("wipe_left_text", &wipe_left_text(28)),
             ("SYSTEM_LOCKED_TEXT", SYSTEM_LOCKED_TEXT),
             ("LOOK_FAILED_TEXT", LOOK_FAILED_TEXT),
+            ("clock question", &clock::question(0, 0)),
+            ("clock notice", &clock::notice(0)),
             ("Leftovers", &elsewhere_text(&Elsewhere::Leftovers(vec!["x".repeat(64)])).unwrap()),
             ("OnlyThere", &elsewhere_text(&Elsewhere::OnlyThere(vec!["x".repeat(64)])).unwrap()),
         ] {
