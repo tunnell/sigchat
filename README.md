@@ -13,7 +13,7 @@ Foundation neither makes nor supports the app.
 
 ![sigchat: a message request is accepted, a reply is sent and delivered, three messages arrive](docs/demo.gif)
 
-The recording shows version 1.0.0 in hosted mode. Waiting times are cut.
+The recording shows sigchat in hosted mode. Waiting times are cut.
 
 ## What it does today
 
@@ -24,7 +24,7 @@ The recording shows version 1.0.0 in hosted mode. Waiting times are cut.
 | Groups | read only; marks appear only on what you wrote to the group on your phone |
 | First message from someone new | arrives as a request that you accept or delete; sigchat cannot block anyone |
 | Starting a conversation | by username (not tried on the device) or account identifier, not by phone number |
-| Messages kept | the five most recent over all conversations, and none after a restart |
+| Messages kept | up to five for each conversation and 50 in all, and none after a restart |
 | Contacts | not taken from your phone; names come from Signal profiles |
 | Pictures, voice notes, stickers, reactions, calls | not shown; a picture with a caption appears as its caption only |
 | Edited, deleted and disappearing messages | the text stays as it first came |
@@ -73,19 +73,46 @@ Before you start:
   [list of words](BUILDING.md#words-on-this-page) explains loader,
   gateware and EC.
 
+### Without a Precursor
+
+A Precursor is not cheap, and you do not need one to try sigchat. Step 2
+above is all it takes: in hosted mode Xous and sigchat run as ordinary
+programs on a Linux computer, and the Precursor's screen is a window. It
+is the same sigchat. You can look around without an account, or link it
+from your phone and write messages from the window.
+
+What is different from the device:
+
+- There is no unlock PIN and no protected storage. After linking, the
+  account's keys lie in a file on your computer, unprotected, so remove
+  the linked device on your phone when you are done.
+- Your keyboard stands for the Precursor's keys; BUILDING.md has the
+  list.
+- A computer is far faster than the Precursor's processor, so hosted
+  mode tells you nothing about speed on the device.
+
+The top of [BUILDING.md](BUILDING.md) lists the sections for this path;
+the last of them is [Hosted mode](BUILDING.md#hosted-mode). It was
+followed on Arch Linux only.
+
 ## What works
 
 On a Precursor, in the tests of this version, read from the device's
 serial log:
 
 - Text messages to and from one person. In a conversation of twenty
-  messages, ten each way, every one arrived once and in order, 5 to
-  10 seconds after it was sent.
+  messages, ten each way, every one arrived once and in order.
 - The link to the account survived every update of the image.
 - At start sigchat compared the device's clock with a time server and
   found it right.
 - The serial log held nothing of the messages' text, and no account
   identifier or phone number in full.
+
+A typed message leaves about 2 seconds after Enter and shows as sent
+once Signal's server has taken it. A message that comes in is on its way
+to the screen within a second. These times were measured on one
+Precursor, by its own clock, with a measuring build of December 2026 and
+not with this version.
 
 Seen on a Precursor with earlier builds, and not tried again with this
 version: linking to an account, starting a conversation by account
@@ -104,10 +131,11 @@ task again after a fault.
 
 The [table](#what-it-does-today) names more limits, such as groups.
 
-- History. sigchat shows the five most recent messages, counted across
-  all conversations, and keeps none of them: after a restart the list is
-  empty. A sixth message pushes out the oldest, read or not, and one of
-  your own can go before its delivered mark has come.
+- History. sigchat shows up to five messages for each conversation and
+  50 in all, and keeps none of them: after a restart the list is empty.
+  At a limit a new message pushes out the oldest read one, or the oldest
+  unread one if none is read. Your own count as read, so one of them can
+  go before its delivered mark has come.
 - Long messages. By the source, the part of a message that does not fit
   on one screen is not drawn, and nothing marks the cut. That has not
   been tried.
@@ -150,10 +178,12 @@ Known weaknesses:
   remove the device under Linked devices in Signal on your phone. That
   stops the device from connecting. It does not change the account's
   identity key, which the device held as well.
-- sigchat expects to be alone in the storage. If a second PDDB basis is
-  open while you link or use sigchat, the account's data is written
-  there, and it is not found again without it. Use sigchat with the
-  system basis only.
+- sigchat keeps the account in the storage's system basis only. Builds
+  of `main` from before 26 December 2026 wrote it into whichever PDDB
+  basis was unlocked last, so a device that used one with a second basis
+  open may hold Signal data there. This version says so and does not use
+  that data; see
+  [FAQ.md](FAQ.md#what-does-signal-data-lies-in-the-pddb-basis-mean).
 - The time server's answer in the clock check is not authenticated, so
   whoever controls the network can choose the time it offers;
   [FAQ.md](FAQ.md#why-does-sigchat-ask-change-the-clock) says within
@@ -191,17 +221,16 @@ come from Signal's own
 the Whisperfish project's
 [presage](https://github.com/whisperfish/presage) and
 [libsignal-service-rs](https://github.com/whisperfish/libsignal-service-rs).
-What sigchat adds is in five crates of its own, about 13,600 lines of
-Rust, tests included: storage in the PDDB, a network layer that works
-without tokio, the usual Rust async runtime, and the user interface.
-With everything it depends on, the program is built from about 350
-crates.
+What sigchat adds is in a few crates of its own: storage in the PDDB, a
+network layer that works without tokio, the usual Rust async runtime,
+and the user interface. With everything it depends on, the program is
+built from a few hundred crates.
 
 sigchat needs changed versions of four projects: xous-core, presage,
 libsignal-service-rs and curve25519-dalek. For each it uses a fork,
 kept under [github.com/tunnell](https://github.com/tunnell): the
-original at a fixed commit plus a few commits, about 30 in the case of
-xous-core. libsignal itself is not changed.
+original at a fixed commit plus a few commits, more for xous-core than
+for the others. libsignal itself is not changed.
 [docs/FORKS.md](docs/FORKS.md) says what each fork changes and why, and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) how the parts work
 together, what is stored and what is trusted.
@@ -217,8 +246,8 @@ together, what is stored and what is trusted.
   release has to pass.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how issues, pull requests and
   commit messages should read. Code written with an agent is welcome if
-  you can explain it; text written by one is not, except in a collapsed
-  block of the pull request description.
+  you say so and can explain it; text written by one is not, except in
+  a collapsed block of a pull request or an issue.
 
 Bugs and ideas go to the
 [issue tracker](https://github.com/betrusted-io/sigchat/issues).

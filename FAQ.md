@@ -12,8 +12,8 @@ differ in detail.
 
 1. Open sigchat: the centre key, "Switch to App...", "sigchat". The
    first screen shows "(not linked)".
-2. If the question "Change the clock?" comes up on a Precursor, see
-   [below](#why-does-sigchat-ask-change-the-clock). If you are not
+2. If the question "sigchat: Change the clock?" comes up on a Precursor,
+   see [below](#why-does-sigchat-ask-change-the-clock). If you are not
    sure, choose No.
 3. [Link sigchat to your account](#how-do-i-link-sigchat-to-my-account).
    This uses your real Signal account; the [README](README.md#security)
@@ -92,6 +92,38 @@ Look under Linked devices in Signal on your phone:
   restarted in the meantime: wait until the message about the refusal
   comes back.
 
+### What does "Signal data lies in the PDDB basis" mean?
+
+The Precursor's storage, the PDDB, can hold several separately locked
+parts, called bases. sigchat keeps your account in the system basis, the
+one your PIN opens. Builds of `main` from before 26 December 2026 wrote
+into the basis that was unlocked last. If you used one with a second
+basis open, part of the account or all of it may lie there. sigchat
+looks when it comes to the front and when you link, tells you once, and
+neither uses, moves nor deletes that data.
+
+- If the message says that the system basis has no account, the account
+  is only in the other basis, and sigchat does not link while that basis
+  is open. Lock it and link again, or delete the data with "Wipe and
+  quit" and then link.
+- If it says that the data "also" lies there, your account in the system
+  basis is in use. Do not choose "Wipe and quit" to clean up: it deletes
+  that account too.
+- If messages fail after that second notice, the newer part of the
+  account lies in the other basis, and there is no safe way to join the
+  two. Remove the device under Linked devices in Signal on your phone,
+  unlock the other basis, choose "Wipe and quit", restart the Precursor
+  and link again.
+
+sigchat does not report the empty records that such a build left for
+each conversation opened with a second basis open. Their names are the
+contacts' identifiers. A wipe with that basis open deletes them.
+
+### What does "The system basis is locked" mean?
+
+Your account is in the system basis, so sigchat can neither read nor save
+anything, and it does not link. Restart the Precursor and enter your PIN.
+
 ## Keys and menus
 
 ### What do the keys do?
@@ -105,7 +137,7 @@ Look under Linked devices in Signal on your phone:
 | Up, down | Move through the list, or through the messages of a conversation |
 | Right | Open the selected conversation |
 | Enter | Open the selected conversation, or send what you typed |
-| Left | sigchat's own menu, or the cursor if you have typed something |
+| Left | sigchat's own menu, but not after you typed something or pressed Enter; see below |
 | Centre key | The system's main menu |
 
 The newest conversation is at the bottom of the list, and Enter opens it
@@ -125,8 +157,9 @@ marked at first, so Enter on "Okay" alone answers No.
 
 The left arrow opens a menu with "Conversations...", "Link device" and
 "Close menu". "Link device" does the same as "Link new account" under
-F1. After you type something or press Enter, the left arrow moves the
-cursor instead; press up, and it opens the menu again.
+F1. After you type something or press Enter, the left arrow does nothing;
+press up, and it opens the menu again. By the source, no key moves the
+cursor in the line you type: to correct a word, delete back to it.
 
 ## Messages
 
@@ -155,9 +188,12 @@ Open the request, then press right to accept it, down to delete it, or
 up to see who is asking. Replying to a person also accepts. The screen
 says that accepting shares your name and photo; in this version that
 happens when you first write to the person, not when you accept. Before a
-request is deleted sigchat asks, with No selected first. The sender is
-not told and can write again: sigchat cannot block anyone. It keeps at
-most 20 open requests and drops the oldest for a new one.
+request is deleted sigchat asks, with No selected first. The name and
+profile that came with it are then deleted too, unless another open
+request, or a conversation or group you accepted, needs them. The keys of
+the encryption stay, and they are stored under the sender's identifier.
+The sender is not told and can write again: sigchat cannot block anyone.
+It keeps at most 20 open requests and drops the oldest for a new one.
 
 ### Why do I see `uuid:` and some letters instead of a name?
 
@@ -174,16 +210,18 @@ names you gave people there.
 
 ### Where are my older messages?
 
-sigchat shows only the five most recent messages, counted across all
-conversations, and keeps no message on the device. A sixth message
-pushes out the oldest, whether you have read it or not. After a restart the
-list is empty until something new arrives, and requests you had not
-answered are gone from it too.
+sigchat shows up to five messages for each conversation and 50 in all,
+and keeps no message on the device. A sixth message in a conversation
+pushes out the oldest one there that you have read, or the oldest unread
+one if you have read none. A busy conversation can take a message from
+another one only when there are 50 in all, and then too the read ones go
+first. After a restart the list is empty until something new arrives, and
+requests you had not answered are gone from it too.
 
 A conversation leaves the list with its last message, and comes back with
 the next one. While a conversation is open, more than five messages can
-stand on the screen; when you open it again, only those that are left of
-the five are there.
+stand on the screen; when you open it again, only those that sigchat
+still holds are there.
 
 ### Why did a message not arrive?
 
@@ -226,10 +264,27 @@ By the source:
 | two check marks | delivered | The other person's device has it |
 | cross, "not sent" | NOT SENT | It failed, or could not be confirmed |
 
-sigchat never shows whether a message was read. Sending is slow: in
-the tests of this version a message took 5 to 10 seconds to arrive. A
-message marked "not sent" may still have arrived if the
-connection broke at the wrong moment, so ask before you send it again.
+sigchat never shows whether a message was read. A message has left about
+2 seconds after Enter (measured on one Precursor with a measuring build
+of December 2026), and the mark for sent comes once Signal's server has
+taken it. sigchat saves the state of the encryption after that. A
+message marked "not sent" may still have arrived if the connection broke
+at the wrong moment, so ask before you send it again.
+
+### What does "Not sent, may not be for this chat" mean?
+
+Xous has one input line for all apps, and what you typed stays in it when
+you open another conversation. sigchat sends a line only if you typed all
+of it in the conversation in which you press Enter. Otherwise it sends
+nothing and shows the text under this notice; type it again if you want
+to send it. The notice is gone when you next open the conversation.
+
+On the list, Enter opens the selected conversation, and a line that was
+already typed appears there under the same notice. On the first screen
+and during a username lookup, Enter drops the line without a notice.
+
+sigchat can also refuse a line that was right, for example once after you
+began it in sigchat and erased it in another app.
 
 ## Connection and clock
 
@@ -311,8 +366,8 @@ wiped because the system basis is locked, restart the Precursor, enter
 your PIN when asked, and repeat it.
 
 The wipe covers the storage that is unlocked at that moment. If you
-ever used sigchat while another PDDB basis was open, unlock that basis
-and wipe again.
+ever used a build from before 26 December 2026 while another PDDB basis
+was open, unlock that basis first, so that one wipe covers both.
 
 The wipe does not tell Signal. Remove the device under Linked devices on
 your phone as well.
