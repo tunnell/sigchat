@@ -12,6 +12,8 @@ pub const PENDING_BUFFER_CAP: usize = crate::INBOX_CAPACITY;
 
 const PENDING_REQUESTS_MAX: usize = 20;
 
+const PENDING_SENDERS_MAX: usize = 100;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestState {
     Pending,
@@ -235,7 +237,9 @@ impl RequestStore {
         if entry.phone.is_none() {
             entry.phone = phone;
         }
-        entry.senders.insert(msg.sender);
+        if entry.senders.len() < PENDING_SENDERS_MAX {
+            entry.senders.insert(msg.sender);
+        }
         entry.total_seen = entry.total_seen.saturating_add(1);
         if entry.msgs.len() >= PENDING_BUFFER_CAP {
             entry.msgs.remove(0);
@@ -492,6 +496,15 @@ mod tests {
         assert_eq!(p.msgs[0].body, "m2", "oldest evicted first");
         assert_eq!(p.total_seen, PENDING_BUFFER_CAP as u32 + 2);
         assert_eq!(p.first_contact_ms, 100, "first-contact time survives eviction");
+    }
+
+    #[test]
+    fn a_group_request_remembers_a_limited_number_of_senders() {
+        let mut s = fresh();
+        for i in 0..=PENDING_SENDERS_MAX as u64 {
+            s.buffer_pending(uuid_b(), group_msg(Uuid::from_u128(i.into()), i), None);
+        }
+        assert_eq!(s.pending(uuid_b()).unwrap().senders.len(), PENDING_SENDERS_MAX);
     }
 
     #[test]
