@@ -4,6 +4,8 @@ pub const SERVER_NAME_PDDB: &str = "_Plausibly Deniable Database_";
 
 pub const SERVER_NAME_PDDB_POLLER: &str = "_PDDB Mount Poller_";
 
+pub const SYSTEM_BASIS: &str = ".System";
+
 pub const DICT_NAME_LEN: usize = 127 - 4 - 4 - 4 - 4;
 
 pub const KEY_NAME_LEN: usize = 127 - 8 - 8 - 8 - 4 - 4;
@@ -16,6 +18,7 @@ pub enum Opcode {
     TryMount = 1,
     DeleteKey = 8,
     DeleteDict = 9,
+    KeyAttributes = 10,
     KeyCountInDict = 11,
     KeyRequest = 15,
     ReadKey = 16,
@@ -80,6 +83,19 @@ pub struct PddbDictRequest {
     pub found_key_count: u32,
 }
 
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
+pub struct PddbKeyAttrIpc {
+    pub len: u64,
+    pub reserved: u64,
+    pub age: u64,
+    pub dict: String,
+    pub basis: String,
+    pub flags: u32,
+    pub index: u32,
+    pub token: ApiToken,
+    pub code: PddbRequestCode,
+}
+
 pub const MAX_PDDBKLISTLEN: usize = 4064;
 
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
@@ -97,6 +113,8 @@ pub const PDDB_PAGE_LEN: usize = 4064;
 pub const WRITE_TRUNCATE: u8 = 0xA5;
 /// The answer of a PDDB that knows the flag.
 pub const WRITE_TRUNCATED: u8 = 0x5A;
+
+pub const VPAGE_SIZE: usize = 4064;
 
 #[repr(C, align(4096))]
 pub struct PddbBuf {

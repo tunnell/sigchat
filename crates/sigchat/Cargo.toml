@@ -41,6 +41,8 @@ link-uri-uart = ["xous-signal-worker/link-uri-uart"]
 
 verbose-pii = ["xous-signal-worker/verbose-pii"]
 
+timing-marks = ["xous-signal-worker/timing-marks"]
+
 verbose-upstream-logs = []
 
 alloc-stats = ["xous-signal-worker/alloc-stats"]
@@ -69,6 +71,10 @@ xous-signal-worker = { path = "../xous-signal-worker" }
 presage-store-pddb = { path = "../presage-store-pddb" }
 async-channel = { workspace = true }
 uuid = { version = "1", default-features = false, features = ["std", "v5"] }
+
+[dev-dependencies]
+futures-lite = { workspace = true }
+presage = { git = "https://github.com/whisperfish/presage", rev = "600c4ed" }
 
 [target.'cfg(target_os = "xous")'.dependencies]
 getrandom = { version = "0.3", default-features = false }

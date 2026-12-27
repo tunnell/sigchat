@@ -4,10 +4,11 @@ use num_traits::ToPrimitive;
 use xous::{CID, Message, send_message};
 use xous_ipc::Buffer;
 
+use crate::api::SYSTEM_BASIS;
 use crate::api::{
     ApiToken, DICT_NAME_LEN, Error, ErrorKind, KEY_NAME_LEN, MAX_PDDBKLISTLEN, Opcode, PDDB_BUF_DATA_LEN,
-    PDDB_PAGE_LEN, PddbBuf, PddbDictRequest, PddbKeyList, PddbKeyRequest, PddbRequestCode, PddbRetcode,
-    SERVER_NAME_PDDB, SERVER_NAME_PDDB_POLLER, WRITE_TRUNCATE, WRITE_TRUNCATED,
+    PDDB_PAGE_LEN, PddbBuf, PddbDictRequest, PddbKeyAttrIpc, PddbKeyList, PddbKeyRequest, PddbRequestCode,
+    PddbRetcode, SERVER_NAME_PDDB, SERVER_NAME_PDDB_POLLER, VPAGE_SIZE, WRITE_TRUNCATE, WRITE_TRUNCATED,
 };
 
 #[derive(Debug)]
@@ -57,18 +58,7 @@ impl PddbClient {
             return Err(Error::new(ErrorKind::InvalidInput, "key name too long"));
         }
 
-        let request = PddbKeyRequest {
-            basis_specified: false,
-            basis: String::new(),
-            dict: dict.to_string(),
-            key: key.to_string(),
-            token: None,
-            create_dict: opts.create_dict,
-            create_key: opts.create_key,
-            alloc_hint: opts.alloc_hint.map(|h| h as u64),
-            cb_sid: None,
-            result: PddbRequestCode::Uninit,
-        };
+        let request = key_request(dict, key, opts);
         let mut buf =
             Buffer::into_buf(request).map_err(|_| Error::new(ErrorKind::Ipc, "Buffer::into_buf"))?;
         buf.lend_mut(self.main_conn, Opcode::KeyRequest.to_u32().unwrap())
@@ -128,18 +118,7 @@ impl PddbClient {
     }
 
     pub fn delete_key(&self, dict: &str, key: &str) -> Result<(), Error> {
-        let request = PddbKeyRequest {
-            basis_specified: false,
-            basis: String::new(),
-            dict: dict.to_string(),
-            key: key.to_string(),
-            token: None,
-            create_dict: false,
-            create_key: false,
-            alloc_hint: None,
-            cb_sid: None,
-            result: PddbRequestCode::Uninit,
-        };
+        let request = key_request(dict, key, OpenOptions::default());
         let mut buf =
             Buffer::into_buf(request).map_err(|_| Error::new(ErrorKind::Ipc, "Buffer::into_buf"))?;
         buf.lend_mut(self.main_conn, Opcode::DeleteKey.to_u32().unwrap())
@@ -156,18 +135,7 @@ impl PddbClient {
     }
 
     pub fn delete_dict(&self, dict: &str) -> Result<(), Error> {
-        let request = PddbKeyRequest {
-            basis_specified: false,
-            basis: String::new(),
-            dict: dict.to_string(),
-            key: String::new(),
-            token: None,
-            create_dict: false,
-            create_key: false,
-            alloc_hint: None,
-            cb_sid: None,
-            result: PddbRequestCode::Uninit,
-        };
+        let request = key_request(dict, "", OpenOptions::default());
         let mut buf =
             Buffer::into_buf(request).map_err(|_| Error::new(ErrorKind::Ipc, "Buffer::into_buf"))?;
         buf.lend_mut(self.main_conn, Opcode::DeleteDict.to_u32().unwrap())
@@ -189,19 +157,7 @@ impl PddbClient {
         }
 
         let token = random_token_4();
-        let request = PddbDictRequest {
-            basis_specified: false,
-            basis: String::new(),
-            dict: dict.to_string(),
-            key: String::new(),
-            index: 0,
-            token,
-            code: PddbRequestCode::Uninit,
-            bulk_limit: None,
-            key_count: 0,
-            found_key_count: 0,
-        };
-        let resp = self.dict_request_send(request, Opcode::KeyCountInDict)?;
+        let resp = self.dict_request_send(dict_request(dict, token), Opcode::KeyCountInDict)?;
         match resp.code {
             PddbRequestCode::NoErr => {}
             PddbRequestCode::NotFound => {
@@ -318,6 +274,32 @@ pub struct KeyHandle<'a> {
     buf: Buffer<'a>,
 }
 
+impl KeyHandle<'_> {
+    pub fn len_and_reserved(&self) -> Result<(u64, u64), Error> {
+        let request = PddbKeyAttrIpc {
+            len: 0,
+            reserved: 0,
+            age: 0,
+            dict: String::new(),
+            basis: String::new(),
+            flags: 0,
+            index: 0,
+            token: self.token,
+            code: PddbRequestCode::Uninit,
+        };
+        let mut buf = Buffer::into_buf(request).map_err(|e| ipc_err(format!("Buffer::into_buf: {:?}", e)))?;
+        buf.lend_mut(self.conn, Opcode::KeyAttributes.to_u32().unwrap())
+            .map_err(|e| ipc_err(format!("lend_mut KeyAttributes: {:?}", e)))?;
+        let response = buf
+            .to_original::<PddbKeyAttrIpc, _>()
+            .map_err(|e| ipc_err(format!("to_original KeyAttributes: {:?}", e)))?;
+        match response.code {
+            PddbRequestCode::NoErr => Ok((response.len, response.reserved)),
+            other => Err(Error::new(ErrorKind::Internal, format!("KeyAttributes: {:?}", other))),
+        }
+    }
+}
+
 impl<'a> Read for KeyHandle<'a> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() {
@@ -373,7 +355,7 @@ impl<'a> KeyHandle<'a> {
         let writelen = {
             let pbuf = PddbBuf::from_slice_mut(self.buf.as_mut());
             pbuf.token = self.token;
-            let n = if buf.len() <= PDDB_BUF_DATA_LEN { buf.len() } else { PDDB_BUF_DATA_LEN };
+            let n = buf.len().min(VPAGE_SIZE);
             pbuf.data[..n].copy_from_slice(&buf[..n]);
             pbuf.len = n as u16;
             pbuf.flags = flags;
@@ -427,4 +409,59 @@ impl<'a> Drop for KeyHandle<'a> {
     }
 }
 
+fn ipc_err(msg: impl Into<String>) -> Error { Error::new(ErrorKind::Ipc, msg) }
+
 fn random_token_4() -> [u32; 4] { xous::create_server_id().expect("create_server_id").to_array() }
+
+fn key_request(dict: &str, key: &str, opts: OpenOptions) -> PddbKeyRequest {
+    PddbKeyRequest {
+        basis_specified: true,
+        basis: SYSTEM_BASIS.to_string(),
+        dict: dict.to_string(),
+        key: key.to_string(),
+        token: None,
+        create_dict: opts.create_dict,
+        create_key: opts.create_key,
+        alloc_hint: opts.alloc_hint.map(|h| h as u64),
+        cb_sid: None,
+        result: PddbRequestCode::Uninit,
+    }
+}
+
+fn dict_request(dict: &str, token: [u32; 4]) -> PddbDictRequest {
+    PddbDictRequest {
+        basis_specified: true,
+        basis: SYSTEM_BASIS.to_string(),
+        dict: dict.to_string(),
+        key: String::new(),
+        index: 0,
+        token,
+        code: PddbRequestCode::Uninit,
+        bulk_limit: None,
+        key_count: 0,
+        found_key_count: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_request_names_the_system_basis() {
+        for (request, key, creates) in [
+            (key_request("signal.state", "registration", OpenOptions::default()), "registration", false),
+            (key_request("signal.state", "registration", OpenOptions::create_all()), "registration", true),
+            (key_request("signal.state", "", OpenOptions::default()), "", false),
+        ] {
+            assert!(request.basis_specified);
+            assert_eq!(request.basis, SYSTEM_BASIS);
+            assert_eq!((request.dict.as_str(), request.key.as_str()), ("signal.state", key));
+            assert_eq!((request.create_dict, request.create_key), (creates, creates));
+        }
+        let request = dict_request("signal.state", [1, 2, 3, 4]);
+        assert!(request.basis_specified);
+        assert_eq!(request.basis, SYSTEM_BASIS);
+        assert_eq!((request.dict.as_str(), request.token), ("signal.state", [1, 2, 3, 4]));
+    }
+}

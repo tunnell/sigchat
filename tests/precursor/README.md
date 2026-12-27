@@ -53,7 +53,7 @@ The recording ends when the Pi restarts. Start it again the same way.
 | `preflight.sh` | looks at the rig and changes nothing |
 | `flash-via-pi.sh` | copies the image to the Pi and flashes it from there |
 | `flash-direct.sh` | flashes over a USB cable from this computer |
-| `watch-uart.sh` | shows the serial log |
+| `watch-uart.sh` | shows the serial log, masked with `mask.sh` |
 | `device-test.sh` | the whole device test, described below |
 
 `device-test.sh` uses these, which can also be called alone:
@@ -66,6 +66,30 @@ The recording ends when the Pi restarts. Start it again the same way.
 | `unlock.sh`, `inject-pin.sh` | wait for the password prompt and type the PIN once |
 | `messages.sh`, `peer.py` | send and receive messages, with signal-cli as the other side |
 | `mask.sh` | hides the PIN, phone numbers and other identifiers in text |
+
+`marks.py` shows where the time of a message goes; its test is
+`marks_test.py`. sigchat logs a line `perf/mark: <moment>` at each step
+of a message it sends or receives, with the message's time stamp and a
+clock in milliseconds. Only an image built with the cargo feature
+`timing-marks` writes these lines. To build one for the device, and to
+build sigchat with them for hosted mode:
+
+```sh
+SIGCHAT_EXTRA_FEATURES=timing-marks bash tests/precursor/build-and-bundle.sh
+cargo build --locked --release -p sigchat --features pddb-real,hosted,timing-marks
+```
+
+`<line>` is a number that `serial.sh mark` printed before the messages:
+
+```sh
+bash tests/precursor/serial.sh since <line> 'perf/mark: ' | python3 tests/precursor/marks.py
+```
+
+The first mark of a send is when sigchat takes the Enter key from its
+queue. The way of the key to sigchat, and any wait while sigchat is
+busy, come before it. A row counts as shown when sigchat has asked for
+it to be drawn, not when the drawing is done. The sessions are saved
+meanwhile; if that ends first, `saved` is negative.
 
 ## The device test
 
@@ -155,10 +179,11 @@ The test stops, and sends no more keys, when it sees one of these:
 - a serial log that can no longer be read
 
 It prints the reason and puts the file `~/ci/stop-device-test` on the Pi.
-While that file is there, the test and `inject.sh` refuse to start.
+While that file is there, the test, `inject.sh` and `inject-pin.sh`
+refuse to start.
 
 1. Look at the device's screen and at the log
-   (`FOLLOW=0 bash tests/precursor/watch-uart.sh`).
+   (`FOLLOW=0 bash tests/precursor/watch-uart.sh`, with `PIN_FILE` set).
 2. If the device asks to format its storage, do not confirm. "Okay" is
    selected at first, and it erases everything, the link included. Turn
    to [The way back](#the-way-back).
@@ -211,9 +236,10 @@ repair.
   otherwise.
 - Keep the checks of hash and size in both flash scripts. The images of
   the Renode tests lie at the same path as the device image, and one of
-  them has a smaller storage area. An image of 20,967,424 bytes or more
-  would run into the page before the storage, which Xous uses for
-  backups, and a larger one into the storage.
+  them has a smaller storage area. An image must stay at least 4 KiB
+  under 20 MiB (`KERNEL_MAX` in both scripts): one over that limit would run into the
+  page before the storage, which Xous uses for backups, and a larger one
+  into the storage.
 - Do not turn the device off while it deletes data. That can take minutes
   without a line in the log.
 
@@ -293,7 +319,7 @@ the reset hole in the lower right-hand edge. Neither was needed here.
 |---|---|---|
 | `PI_HOST` | none | all scripts that use the Pi |
 | `EXPECT_SHA256` | none | `flash-via-pi.sh`, `flash-direct.sh`, `device-test.sh` |
-| `PIN_FILE` | none | `device-test.sh` and its helpers |
+| `PIN_FILE` | none | `device-test.sh` and its helpers, `watch-uart.sh`; `/dev/null` tells `watch-uart.sh` that no PIN was typed over the serial line |
 | `TEST_ENV` | `tests/hosted/test_env` | `peer.py` |
 | `PI_FLASH_DIR` | `~/xous-flash` | folder on the Pi for the image and `usb_update.py` |
 | `PI_UART_LOG` | `~/uart-logs/precursor-uart.log` | the serial log on the Pi |
@@ -303,6 +329,7 @@ the reset hole in the lower right-hand edge. Neither was needed here.
 | `XOUS_TARGET` | `riscv32imac-unknown-xous-elf` | the folder in `target/` that holds the image |
 | `XOUS_EXTRA_LOCALES` | `locales/` | `build-and-bundle.sh` |
 | `GIT_DESCRIBE`, `GIT_REV` | another device's version, with a warning | `build-and-bundle.sh`; see [Build the device image](../../BUILDING.md#build-the-device-image) |
+| `SIGCHAT_EXTRA_FEATURES` | none | `build-and-bundle.sh`: more cargo features for sigchat, separated by commas |
 | `BUILD_LOG` | a file in `/tmp` | `build-and-bundle.sh` |
 | `FLASH_LOG` | a file in `/tmp`; for `flash-via-pi.sh` one on the Pi, in `PI_FLASH_DIR` | the flash scripts |
 | `FLASH_TIMEOUT`, `POLL_INTERVAL` | 2700, 30 | `flash-via-pi.sh`: seconds until it stops watching, while the flash goes on, and between two looks |
