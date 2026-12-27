@@ -24,6 +24,7 @@ you would not guess from the code of each crate.
 | `main.rs` | The main loop, the screens, sending and receiving as the user sees them, the wipe |
 | `lib.rs`, `api.rs` | Wrappers around the chat library and the dialogs; message numbers |
 | `store.rs`, `dialogue.rs` | The messages in memory and the conversation list made from them |
+| `draft.rs` | The typed keys, and whether a line belongs to the open conversation |
 | `msgreq.rs` | Message requests: which senders are accepted |
 | `clock.rs` | The check of the clock at start |
 | `log_filter.rs` | What reaches the serial log |
@@ -36,6 +37,7 @@ Cargo features:
 | `pddb-real` | Stores in the PDDB. Without it, everything is in memory only. |
 | `link-uri-uart` | Prints the link address, the text inside the QR code, to the log, for automated linking. |
 | `verbose-pii` | Prints message text, names, whole identifiers and typed keys to the log; see [The serial log](../docs/ARCHITECTURE.md#the-serial-log). |
+| `timing-marks` | Writes a line with a clock to the log at each step of a message, for measuring; see [The serial log](../docs/ARCHITECTURE.md#the-serial-log). |
 | `verbose-upstream-logs` | Also prints the info lines of the Signal libraries, the link address among them. Has no effect in hosted mode, where they are not filtered. |
 
 CI does not run clippy with `verbose-pii`. With that feature and `hosted`,
@@ -67,7 +69,7 @@ rewrites every JSON file below the folder it is started in.
 
 ## presage-store-pddb
 
-The store writes through the trait `KvBackend`, which has five
+The store writes through the trait `KvBackend`, which has these
 implementations:
 
 - `PddbBackend`, the real one. It needs the feature `pddb-backend`, which
@@ -97,5 +99,5 @@ it.
 
 The numbers and structures in `src/api.rs` are copies of those in
 xous-core's `services/pddb/src/api.rs` and must stay equal to them.
-Nothing checks this when you build, and the crate has no tests of its
-own. Compare the two files whenever the xous-core fork moves.
+Nothing checks this, neither the build nor the crate's tests. Compare
+the two files whenever the xous-core fork moves.

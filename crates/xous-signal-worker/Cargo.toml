@@ -10,6 +10,7 @@ publish.workspace = true
 [features]
 link-uri-uart = []
 verbose-pii = ["presage-store-pddb/verbose-pii"]
+timing-marks = ["xous-net-bridge/timing-marks"]
 
 [dependencies]
 presage = { git = "https://github.com/whisperfish/presage", rev = "600c4ed" }
@@ -36,6 +37,7 @@ async-trait = "0.1"
 base64 = "0.22"
 rand = "0.9"
 serde_json = "1"
+uuid = { version = "1", default-features = false, features = ["std", "v5"] }
 
 [lints]
 workspace = true
