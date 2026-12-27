@@ -8,8 +8,8 @@ use crate::api::PddbKeyAttrIpc;
 use crate::api::SYSTEM_BASIS;
 use crate::api::{
     ApiToken, DICT_NAME_LEN, Error, ErrorKind, KEY_NAME_LEN, MAX_PDDBKLISTLEN, Opcode, PDDB_BUF_DATA_LEN,
-    PddbBuf, PddbDictRequest, PddbKeyList, PddbKeyRequest, PddbRequestCode, PddbRetcode, SERVER_NAME_PDDB,
-    SERVER_NAME_PDDB_POLLER,
+    PddbBuf, PddbDictRequest, PddbKeyAttrIpc, PddbKeyList, PddbKeyRequest, PddbRequestCode, PddbRetcode,
+    SERVER_NAME_PDDB, SERVER_NAME_PDDB_POLLER, VPAGE_SIZE,
 };
 
 #[derive(Debug)]
@@ -306,7 +306,7 @@ impl<'a> Write for KeyHandle<'a> {
         let writelen = {
             let pbuf = PddbBuf::from_slice_mut(self.buf.as_mut());
             pbuf.token = self.token;
-            let n = if buf.len() <= PDDB_BUF_DATA_LEN { buf.len() } else { PDDB_BUF_DATA_LEN };
+            let n = buf.len().min(VPAGE_SIZE);
             pbuf.data[..n].copy_from_slice(&buf[..n]);
             pbuf.len = n as u16;
             pbuf.retcode = PddbRetcode::Uninit;
