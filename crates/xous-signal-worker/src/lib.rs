@@ -734,7 +734,7 @@ async fn manager_task(
             use presage::libsignal_service::protocol::{Aci, ServiceId};
             use presage::libsignal_service::zkgroup::profiles::ProfileKey;
             use presage::store::ContentsStore;
-            let drained: Vec<_> = std::mem::take(&mut pending_profile_fetches);
+            let drained = std::mem::take(&mut pending_profile_fetches);
             for (aci_uuid, key_bytes) in drained {
                 if !kept.fetched_or_failed.insert(aci_uuid) {
                     continue;
@@ -1192,9 +1192,8 @@ async fn handle_send(
             attempt,
             batch_guard.as_ref().map(|g| g.buffered_len()).unwrap_or(0)
         );
-        let send_fut =
-            std::panic::AssertUnwindSafe(manager.send_message(recipient, content_body.clone(), timestamp));
-        let outcome = send_fut.catch_unwind().await;
+        let sending = manager.send_message(recipient, content_body.clone(), timestamp);
+        let outcome = std::panic::AssertUnwindSafe(sending).catch_unwind().await;
         let pipeline_ms = pipeline_start.elapsed().as_millis() as u64;
         log::info!(
             "perf/send: manager.send_message returned ts={} attempt={} pipeline_ms={} result={:?}",
