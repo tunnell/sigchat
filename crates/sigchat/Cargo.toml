@@ -71,4 +71,5 @@ uuid = { version = "1", default-features = false, features = ["std", "v5"] }
 [target.'cfg(target_os = "xous")'.dependencies]
 getrandom = { version = "0.3", default-features = false }
 
+net = { path = "../../../xous-core/services/net" }
 trng = { path = "../../../xous-core/services/trng" }
