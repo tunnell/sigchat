@@ -192,6 +192,8 @@ request is deleted sigchat asks, with No selected first. The name and
 profile that came with it are then deleted too, unless another open
 request, or a conversation or group you accepted, needs them. The keys of
 the encryption stay, and they are stored under the sender's identifier.
+For a group request sigchat remembers the first 100 people who wrote. The
+name and profile of a later one can stay.
 The sender is not told and can write again: sigchat cannot block anyone.
 It keeps at most 20 open requests and drops the oldest for a new one.
 

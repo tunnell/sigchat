@@ -192,7 +192,9 @@ When you change this:
 - Deleting a message request deletes the group, and the contact, profile
   key and profile of its senders and the group's members, unless an
   accepted conversation or group or another open request needs them.
-  Sessions, identity keys and sender keys stay.
+  Sessions, identity keys and sender keys stay. An open request
+  remembers its first 100 senders; the records of a later one stay
+  unless the group's record lists them as a member.
 - A contact from the phone's own list has no profile key. If it has a
   name, a contact made from a message does not replace it, and it stays
   when a request is deleted.
