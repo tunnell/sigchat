@@ -29,6 +29,7 @@ use crate::msgreq::{GateOutcome, PendingMsg, RequestStore, gate_decision};
 
 const OWN: &str = "00000000-0000-4000-8000-000000000001";
 const PEER: &str = "00000000-0000-4000-8000-000000000003";
+const SILENT: &str = "00000000-0000-4000-8000-00000000000d";
 const GROUP_CREDENTIALS: &str = "/v1/certificate/auth/group";
 const PREKEY_COUNT: &str = "/v2/keys?identity=ACI";
 
@@ -117,6 +118,9 @@ fn serve(
         let req = msg.request.unwrap();
         let (verb, path) = (req.verb.unwrap(), req.path.unwrap());
         log.lock().unwrap().push(format!("{name} {verb} {path}"));
+        if path == format!("/v1/messages/{SILENT}") {
+            continue;
+        }
         let body = match path.as_str() {
             p if p.starts_with("/v1/messages/") => br#"{"needsSync":false}"#.to_vec(),
             p if p.starts_with("/v2/keys/0") => keys(),
@@ -935,4 +939,18 @@ async fn deleted_request(executor: &'static LocalExecutor<'static>) {
         assert_eq!(backend.list_keys("signal.protocol.aci.identity").unwrap(), [format!("{PEER}.1")]);
         assert_eq!(format!("{backend:?}").matches(PEER).count(), 2, "no other record names the sender");
     }
+}
+
+#[test]
+fn a_send_without_an_answer_ends_and_the_next_one_goes_out() { on_big_stack(send_without_answer); }
+
+async fn send_without_answer(executor: &'static LocalExecutor<'static>) {
+    let (log, ops, events) = start(executor, linked_store().await, vec![]).await;
+    let send = |recipient: &str, timestamp| {
+        WorkerOp::Send(InnerSend { recipient: recipient.into(), body: "hi".into(), timestamp })
+    };
+    ops.send(send(SILENT, 1)).await.unwrap();
+    ops.send(send(PEER, 2)).await.unwrap();
+    assert!(matches!(next_event(&events).await, Event::SendComplete { timestamp: 2 }));
+    assert_eq!(count(&log, &format!("PUT /v1/messages/{SILENT}")), 1, "sent once");
 }
