@@ -20,6 +20,8 @@ mod redact;
 mod skip_unchanged;
 mod state;
 mod store;
+#[cfg(test)]
+mod version_1_test;
 #[cfg(any(feature = "pddb-backend", test))]
 mod write_record;
 
@@ -253,7 +255,7 @@ mod tests {
 
     use super::*;
 
-    fn fixture_registration() -> RegistrationData {
+    pub(crate) fn fixture_registration() -> RegistrationData {
         let phone_number = serde_json::to_value(phonenumber::parse(None, "+15555550100").unwrap()).unwrap();
         let json_str = format!(
             "{{\"signal_servers\":\"Production\",\
