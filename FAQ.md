@@ -155,11 +155,25 @@ A question with Yes and No works like that list: move to the answer,
 press Enter to mark it, then move down to "Okay" and press Enter. No is
 marked at first, so Enter on "Okay" alone answers No.
 
-The left arrow opens a menu with "Conversations...", "Link device" and
-"Close menu". "Link device" does the same as "Link new account" under
-F1. After you type something or press Enter, the left arrow does nothing;
-press up, and it opens the menu again. By the source, no key moves the
-cursor in the line you type: to correct a word, delete back to it.
+The left arrow opens a menu with "Conversations...", "Link device",
+"Text size" and "Close menu". "Link device" does the same as "Link new
+account" under F1. "Text size" is described
+[below](#can-i-make-the-text-larger). After you type something or press
+Enter, the left arrow does nothing; press up, and it opens the menu
+again. By the source, no key moves the cursor in the line you type: to
+correct a word, delete back to it.
+
+### Can I make the text larger?
+
+Yes, the text of the messages. Press the left arrow and choose "Text
+size": it changes from regular to large, and back the next time. The top
+line says which one you have. sigchat remembers it until you wipe.
+
+Names, times, the conversation list, message requests, menus and the
+line you type in keep their size, and so do Chinese and Japanese
+characters if Xous was built for one of these languages. In large text
+fewer lines fit on the screen, so a long message is
+[cut sooner](#why-is-a-long-message-cut).
 
 ## Messages
 

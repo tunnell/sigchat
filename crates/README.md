@@ -26,6 +26,7 @@ you would not guess from the code of each crate.
 | `store.rs`, `dialogue.rs` | The messages in memory and the conversation list made from them |
 | `draft.rs` | The typed keys, and whether a line belongs to the open conversation |
 | `msgreq.rs` | Message requests: which senders are accepted |
+| `text_size.rs` | The text size of messages, regular or large, and its record in the PDDB |
 | `clock.rs` | The check of the clock at start |
 | `log_filter.rs` | What reaches the serial log |
 

@@ -7,6 +7,7 @@ mod draft;
 mod log_filter;
 mod msgreq;
 mod store;
+mod text_size;
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -145,6 +146,7 @@ struct AppStub {
     pddb: pddb::Pddb,
     bases_looked: Vec<Vec<String>>,
     draft: draft::Draft,
+    text_size: text_size::TextSizeSetting,
 }
 
 impl AppStub {
@@ -175,7 +177,7 @@ impl AppStub {
             held: VecDeque::new(),
             hold_attempted: HashSet::new(),
             hold_tx,
-            reqs: RequestStore::new(kv_backend),
+            reqs: RequestStore::new(kv_backend.clone()),
             wipe_quit_pending: false,
             link_refused: false,
             account_unreadable: false,
@@ -183,6 +185,7 @@ impl AppStub {
             pddb: pddb::Pddb::new(),
             bases_looked: Vec::new(),
             draft: draft::Draft::default(),
+            text_size: text_size::TextSizeSetting::new(kv_backend),
         }
     }
 
@@ -553,7 +556,7 @@ fn open_thread(app: &mut AppStub, sigchat: &SigChat, uuid: Uuid) {
         return;
     }
     app.store.mark_thread_read(uuid);
-    sigchat.set_post_style(chat::GlyphStyle::Regular, true);
+    sigchat.set_post_style(app.text_size.get().glyph_style(), true);
     sigchat.dialogue_set(Some(THREAD_DIALOGUE));
     sigchat.author_right_align("You");
     let offset_ms = app.tz_offset_ms;
@@ -980,6 +983,16 @@ aci:    {}",
         Some(2) => wipe_and_quit(app, sigchat, cmd_tx, WIPE_CONFIRM_QUERY),
         _ => {}
     }
+}
+
+fn switch_text_size(app: &mut AppStub, sigchat: &SigChat) {
+    let size = app.text_size.switch();
+    if let Screen::Thread { uuid } = app.screen {
+        open_thread(app, sigchat, uuid);
+    }
+    app.set_transient_hint(size.hint());
+    app.render(sigchat);
+    app.text_size.save();
 }
 
 const PHONE_NUMBER_TEXT: &str =
@@ -1757,14 +1770,19 @@ fn wrapped_main() -> ! {
     chat.set_icontray_labels(["\u{2699}", "\u{1F4AC}", "\u{1F4DD}", "\u{2753}"])
         .unwrap_or_else(|e| log::warn!("set_icontray_labels failed: {e:?}"));
     chat.set_imef_menu_mode(true).unwrap_or_else(|e| log::warn!("set_imef_menu_mode failed: {e:?}"));
-    chat.menu_add(gam::MenuItem {
-        name: String::from(t!("sigchat.menu.close", locales::LANG)),
-        action_conn: Some(cid),
-        action_opcode: SigchatOp::Menu as u32,
-        action_payload: MenuPayload::Scalar([MenuOp::Noop as u32, 0, 0, 0]),
-        close_on_select: true,
-    })
-    .expect("failed add menu");
+    for (name, op) in [
+        (t!("sigchat.menu.text_size", locales::LANG), MenuOp::TextSize),
+        (t!("sigchat.menu.close", locales::LANG), MenuOp::Noop),
+    ] {
+        chat.menu_add(gam::MenuItem {
+            name: String::from(name),
+            action_conn: Some(cid),
+            action_opcode: SigchatOp::Menu as u32,
+            action_payload: MenuPayload::Scalar([op as u32, 0, 0, 0]),
+            close_on_select: true,
+        })
+        .expect("failed add menu");
+    }
 
     let (store, store_mounted, kv_backend) = build_store();
     let (cmd_tx, cmd_rx) = bounded::<Cmd>(CHAN_CAP);
@@ -1920,6 +1938,7 @@ fn wrapped_main() -> ! {
                     match FromPrimitive::from_usize(menu_code) {
                         Some(MenuOp::Threads) => show_overview(&mut app, &sigchat),
                         Some(MenuOp::Link) => start_link(&mut app, &sigchat, &cmd_tx),
+                        Some(MenuOp::TextSize) => switch_text_size(&mut app, &sigchat),
                         Some(MenuOp::Noop) => {}
                         _ => (),
                     }
