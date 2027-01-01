@@ -602,6 +602,9 @@ fn open_thread(app: &mut AppStub, sigchat: &SigChat, uuid: Uuid) {
     if app.store.is_group_thread(uuid) {
         sigchat.post_add(SYSTEM_AUTHOR, unix_now_ms(), "[group chat: reply not supported yet]");
     }
+    if app.store.is_number_thread(uuid) {
+        sigchat.post_add(SYSTEM_AUTHOR, unix_now_ms(), "[only a phone number: reply not supported yet]");
+    }
     app.screen = Screen::Thread { uuid };
     app.render(sigchat);
 }
@@ -1534,7 +1537,9 @@ fn add_copy(store: &mut MessageStore, reqs: &mut RequestStore, m: &InboundMessag
     if reqs.is_pending(m.thread) {
         msgreq_accept_into_store(store, reqs, m.thread, "sync-sent");
     }
-    reqs.note_exempt(m.thread, "sync-sent");
+    if !store.is_number_thread(m.thread) {
+        reqs.note_exempt(m.thread, "sync-sent");
+    }
     store.push_synced_outgoing(m.thread, sanitize_inbound_body(&m.body), m.timestamp, m.group);
     if !m.group && (m.sender_name.is_some() || m.sender_phone.is_some()) {
         store.set_thread_title(m.thread, &m.author_label);
@@ -1663,8 +1668,7 @@ fn handle_compose(
         return;
     }
     let typed_here = draft::typed_in(&keys, &line, uuid);
-    let group = app.store.is_group_thread(uuid) || app.reqs.pending(uuid).is_some_and(|p| p.is_group());
-    if let Some(reason) = refusal(typed_here, group) {
+    if let Some(reason) = refusal(typed_here, uuid, &app.store, &app.reqs) {
         refuse_line(app, sigchat, uuid, reason, &body);
         return;
     }
@@ -1709,12 +1713,20 @@ fn handle_compose(
 
 const OTHER_CHAT: &str = "Not sent, may not be for this chat:";
 const GROUP_CHAT: &str = "Not sent, sigchat cannot write to groups yet:";
+const NUMBER_CHAT: &str = "Not sent, sigchat cannot write to a phone number yet:";
 
-fn refusal(typed_here: bool, group: bool) -> Option<&'static str> {
+fn refusal(
+    typed_here: bool,
+    thread: Uuid,
+    store: &MessageStore,
+    reqs: &RequestStore,
+) -> Option<&'static str> {
     if !typed_here {
         Some(OTHER_CHAT)
-    } else if group {
+    } else if store.is_group_thread(thread) || reqs.pending(thread).is_some_and(|p| p.is_group()) {
         Some(GROUP_CHAT)
+    } else if store.is_number_thread(thread) {
+        Some(NUMBER_CHAT)
     } else {
         None
     }
@@ -2014,10 +2026,14 @@ fn wrapped_main() -> ! {
 const RECEIVE_STATUS: &str = "Receive: ";
 const SEND_STATUS: &str = "Send: ";
 
-fn peer_and_thread(peer: &str, group_key: Option<&[u8]>) -> Option<(Uuid, Uuid)> {
+fn peer_and_thread(store: &mut MessageStore, peer: &str, group_key: Option<&[u8]>) -> Option<(Uuid, Uuid)> {
     let aci = Uuid::parse_str(peer).unwrap_or_default();
     match group_key {
         Some(key) => Some((aci, msgreq::group_thread(key))),
+        None if peer.starts_with("PNI:") => {
+            let thread = store.number_thread(peer);
+            Some((thread, thread))
+        }
         None if aci.is_nil() => None,
         None => Some((aci, aci)),
     }
@@ -2154,7 +2170,8 @@ fn handle_worker_event(app: &mut AppStub, event: Event, cmd_tx: &Sender<Cmd>, si
                 timestamp,
             );
             let group = group_master_key.is_some();
-            let Some((sender_uuid, uuid)) = peer_and_thread(&sender, group_master_key.as_deref()) else {
+            let key = group_master_key.as_deref();
+            let Some((sender_uuid, uuid)) = peer_and_thread(&mut app.store, &sender, key) else {
                 log::warn!(
                     "sigchat/gam_app: message dropped, peer {} is not an account identifier",
                     presage_store_pddb::log_id(&sender)
@@ -2754,15 +2771,32 @@ mod tests {
 
     #[test]
     fn a_line_typed_in_a_group_or_for_another_chat_is_refused() {
-        assert_eq!(refusal(true, false), None);
-        assert_eq!(refusal(true, true), Some(GROUP_CHAT));
-        assert_eq!(refusal(false, false), Some(OTHER_CHAT));
-        assert_eq!(refusal(false, true), Some(OTHER_CHAT));
+        let [person, group, new_group] = [1, 2, 3].map(Uuid::from_u128);
+        let (mut store, mut reqs) =
+            (test_store(), RequestStore::new(Arc::new(presage_store_pddb::MockBackend::new())));
+        store.push_incoming(group, "Bob".into(), "hi".into(), 1, true);
+        let request = PendingMsg {
+            sender: person,
+            author_label: "Bob".into(),
+            body: "hi".into(),
+            timestamp: 1,
+            group: true,
+        };
+        reqs.buffer_pending(new_group, request, None);
+        let number = store.number_thread("PNI:1");
+        let refused = |typed_here, thread| refusal(typed_here, thread, &store, &reqs);
+        assert_eq!(refused(true, person), None);
+        assert_eq!(refused(true, group), Some(GROUP_CHAT));
+        assert_eq!(refused(true, new_group), Some(GROUP_CHAT));
+        assert_eq!(refused(true, number), Some(NUMBER_CHAT));
+        for thread in [person, group, new_group, number] {
+            assert_eq!(refused(false, thread), Some(OTHER_CHAT));
+        }
     }
 
     #[test]
     fn a_long_refused_line_is_cut_between_two_letters() {
-        for reason in [OTHER_CHAT, GROUP_CHAT] {
+        for reason in [OTHER_CHAT, GROUP_CHAT, NUMBER_CHAT] {
             assert_eq!(refused_text(reason, "hi"), format!("{reason}\nhi"));
             let shown = refused_text(reason, &"\u{436}".repeat(chat::POST_TEXT_MAX / 2));
             assert!(shown.len() < chat::POST_TEXT_MAX, "{} bytes", shown.len());
@@ -3673,11 +3707,51 @@ mod tests {
         let aci = Uuid::parse_str(RAW_UUID).unwrap();
         let key = [7u8; 32];
         let group = Uuid::new_v5(&Uuid::NAMESPACE_OID, &key);
-        assert_eq!(peer_and_thread(RAW_UUID, None), Some((aci, aci)));
-        assert_eq!(peer_and_thread(RAW_UUID, Some(&key)), Some((aci, group)));
-        for peer in [format!("PNI:{RAW_UUID}"), Uuid::nil().to_string(), String::new()] {
-            assert_eq!(peer_and_thread(&peer, None), None, "{:?}", peer);
+        let mut store = test_store();
+        assert_eq!(peer_and_thread(&mut store, RAW_UUID, None), Some((aci, aci)));
+        assert_eq!(peer_and_thread(&mut store, RAW_UUID, Some(&key)), Some((aci, group)));
+        for peer in [Uuid::nil().to_string(), String::new()] {
+            assert_eq!(peer_and_thread(&mut store, &peer, None), None, "{:?}", peer);
         }
+    }
+
+    #[test]
+    fn a_copy_to_a_phone_number_has_a_conversation_without_replies() {
+        let contact = Uuid::parse_str(RAW_UUID).unwrap();
+        let mut store = test_store();
+        let backend = Arc::new(presage_store_pddb::MockBackend::new());
+        let mut reqs = RequestStore::new(backend.clone());
+        let mut copy_to = |peer: &str, number: &str, timestamp| {
+            let (aci, thread) = peer_and_thread(&mut store, peer, None).unwrap();
+            let copy = InboundMessage {
+                aci,
+                thread,
+                group: false,
+                author_label: number.into(),
+                sender_name: None,
+                sender_phone: Some(number.into()),
+                group_title: None,
+                body: "from the phone".into(),
+                timestamp,
+                outgoing: true,
+            };
+            add_copy(&mut store, &mut reqs, &copy);
+            thread
+        };
+        let thread = copy_to(&format!("PNI:{RAW_UUID}"), "+15555550100", 1);
+        assert_ne!(thread, contact, "a reply to it would go to an account address");
+        assert_eq!(copy_to(RAW_UUID, "+15555550101", 2), contact);
+
+        let names: Vec<_> = store.dialogues().iter().map(|d| (d.uuid, d.display_name.as_str())).collect();
+        assert_eq!(names, [(contact, "+15555550101"), (thread, "+15555550100")]);
+        assert_eq!(store.thread_messages(thread).count(), 1);
+        assert_eq!(backend.list_keys(msgreq::DICT_REQUEST_STATE).unwrap(), [contact.simple().to_string()]);
+        let refused = |thread| refusal(true, thread, &store, &reqs);
+        assert_eq!((refused(contact), refused(thread)), (None, Some(NUMBER_CHAT)));
+
+        assert!(store.is_number_thread(thread));
+        store.clear();
+        assert!(!store.is_number_thread(thread));
     }
 
     fn regular_px(s: &str) -> usize {

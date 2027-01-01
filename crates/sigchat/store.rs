@@ -17,6 +17,7 @@ pub struct MessageStore {
     peer_phones: HashMap<Uuid, String>,
     self_initiated: HashSet<Uuid>,
     groups: HashSet<Uuid>,
+    number_threads: HashSet<Uuid>,
     thread_capacity: usize,
     capacity: usize,
 }
@@ -31,6 +32,7 @@ impl MessageStore {
             peer_phones: HashMap::new(),
             self_initiated: HashSet::new(),
             groups: HashSet::new(),
+            number_threads: HashSet::new(),
             thread_capacity,
             capacity,
         }
@@ -45,6 +47,14 @@ impl MessageStore {
     pub fn total_unread(&self) -> u32 { self.dialogues.iter().map(|d| d.unread_count).sum() }
 
     pub fn is_group_thread(&self, uuid: Uuid) -> bool { self.groups.contains(&uuid) }
+
+    pub fn is_number_thread(&self, uuid: Uuid) -> bool { self.number_threads.contains(&uuid) }
+
+    pub fn number_thread(&mut self, address: &str) -> Uuid {
+        let thread = Uuid::new_v5(&Uuid::NAMESPACE_OID, address.as_bytes());
+        self.number_threads.insert(thread);
+        thread
+    }
 
     pub fn peer_username(&self, uuid: Uuid) -> Option<&str> {
         self.peer_usernames.get(&uuid).map(|s| s.as_str())
@@ -203,6 +213,7 @@ impl MessageStore {
         self.peer_phones.clear();
         self.self_initiated.clear();
         self.groups.clear();
+        self.number_threads.clear();
     }
 
     fn note_group(&mut self, uuid: Uuid, group: bool) {

@@ -1164,6 +1164,7 @@ async fn process_received(
                         let name = if c.name.is_empty() { None } else { Some(c.name) };
                         (phone, name)
                     }
+                    _ if matches!(sid, ServiceId::Pni(_)) => (number_in_copy(&content.body), None),
                     _ => (None, None),
                 },
                 None => (None, None),
@@ -1214,6 +1215,13 @@ async fn process_received(
             true
         }
     }
+}
+
+fn number_in_copy(body: &presage::libsignal_service::content::ContentBody) -> Option<String> {
+    use presage::libsignal_service::content::ContentBody;
+
+    let ContentBody::SynchronizeMessage(sync) = body else { return None };
+    sync.sent.as_ref()?.destination_e164.clone()
 }
 
 async fn sweep_expired_pending_sends(

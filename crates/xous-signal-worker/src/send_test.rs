@@ -1142,17 +1142,28 @@ async fn logout_in_the_pause(_: &'static LocalExecutor<'static>) {
 }
 
 #[test]
-fn a_copy_from_the_phone_names_its_recipient_in_the_binary_field() { on_big_stack(copy_from_the_phone); }
+fn a_copy_from_the_phone_names_its_recipient_in_the_binary_field() {
+    on_big_stack(|e| copy_from_the_phone(e, PEER, None));
+}
 
-async fn copy_from_the_phone(executor: &'static LocalExecutor<'static>) {
+#[test]
+fn a_copy_to_a_phone_number_brings_the_number_along() {
+    on_big_stack(|e| {
+        copy_from_the_phone(e, "PNI:00000000-0000-4000-8000-000000000010", Some("+15555550110"))
+    });
+}
+
+async fn copy_from_the_phone(
+    executor: &'static LocalExecutor<'static>,
+    recipient: &str,
+    number: Option<&str>,
+) {
     let store = linked_store().await;
     let message =
         DataMessage { body: Some("from my phone".into()), timestamp: Some(1), ..Default::default() };
     let sent = sync_message::Sent {
-        destination_service_id: None,
-        destination_service_id_binary: Some(
-            PEER.parse::<presage::libsignal_service::prelude::Uuid>().unwrap().into_bytes().to_vec(),
-        ),
+        destination_e164: number.map(Into::into),
+        destination_service_id_binary: Some(service_id(recipient)),
         timestamp: Some(1),
         message: Some(message),
         ..Default::default()
@@ -1162,8 +1173,9 @@ async fn copy_from_the_phone(executor: &'static LocalExecutor<'static>) {
     let envelopes = vec![message_from(&store, OWN, 2, content).await, message_from_peer(&store).await];
     let (_log, _ops, events) = start(executor, store, vec![envelopes]).await;
     match next_event(&events).await {
-        Event::Message { sender, body, outgoing, group_master_key, .. } => {
-            assert_eq!((sender.as_str(), body.as_str(), outgoing), (PEER, "from my phone", true));
+        Event::Message { sender, sender_phone, body, outgoing, group_master_key, .. } => {
+            assert_eq!((sender.as_str(), body.as_str(), outgoing), (recipient, "from my phone", true));
+            assert_eq!(sender_phone.as_deref(), number);
             assert_eq!(group_master_key, None);
         }
         other => panic!("unexpected event: {other:?}"),
