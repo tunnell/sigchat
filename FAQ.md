@@ -24,9 +24,8 @@ differ in detail.
 For the first message, take the way that was seen on a Precursor, with
 earlier builds:
 
-1. Ask someone you have already written to in Signal to write to you. A
-   first message from someone who has only your phone number does not
-   arrive. The message appears in the list as a
+1. Ask someone you have already written to in Signal to write to you.
+   The message appears in the list as a
    [message request](#what-is-a-message-request), marked with `?`.
 2. Up and down choose it, and right or Enter opens it.
 3. Press right to accept.
@@ -228,8 +227,6 @@ still holds are there.
 - It was a reaction, a story or a call. sigchat shows nothing for those.
   For a picture, a file, a voice note, a sticker, a poll or a contact it
   shows a line, such as `[photo, 81 kB]`. Look at the rest on your phone.
-- It was a first message from someone who has only your phone number.
-  Write to them first.
 - It is waiting as a message request.
 - sigchat is not [connected](#sigchat-does-not-connect-what-can-i-check).
 
